@@ -23,6 +23,8 @@ docs/design.md    详细设计
 
 ## 本地开发
 
+依赖：JDK 17+、Maven 3.9+、Node.js 18+。
+
 ### 后端
 
 ```bash
@@ -47,6 +49,8 @@ npm run dev
 访问 http://localhost:5173 ，`/api` 由 Vite 代理到 `127.0.0.1:8080`。若 5173 被占用，Vite 会自动使用下一个空闲端口，以终端输出为准。
 
 ### 构建
+
+需要 JDK 17+（后端 `pom.xml` 的 `java.version` 为 17）。
 
 ```bash
 cd backend && mvn -DskipTests package
@@ -75,6 +79,7 @@ Nginx 从 `/opt/frp-admin/dist` 托管前端，`/api/` 反代到 `127.0.0.1:8080
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `APP_DB_PATH` | `./data/frp-admin.db` | SQLite 文件路径 |
+| `SERVER_PORT` | `8080` | 平台监听端口（始终只绑定 `127.0.0.1`） |
 | `APP_SECRET_KEY` | 开发用固定值 | **生产必须覆盖**，Base64 编码的 32 字节 |
 | `APP_ADMIN_PASSWORD` | `admin123` | 首次启动创建 admin 的密码 |
 | `APP_PUBLIC_BASE_URL` | 空 | 安装命令里的外部地址，生产建议设为 `https://admin.turtlewiki.com` |
@@ -94,16 +99,33 @@ openssl rand -base64 32
 
 ## 生产部署（turtlewiki.com）
 
+服务器要求：Linux + systemd、JDK 17+（systemd 单元默认使用 `/usr/bin/java`）、Nginx、frps 0.63.0（需自行安装）。
+
 ### 域名与证书
 
 - 平台：`admin.turtlewiki.com`
 - 隧道：`*.frp.turtlewiki.com`（frps `subDomainHost = "frp.turtlewiki.com"`）
 - 证书：一张 SAN 证书，包含 `admin.turtlewiki.com` 和 `*.frp.turtlewiki.com`
-- 华为云 DNS 使用 `acme.sh` 的 `dns_huaweicloud` 插件（DNS-01）。设置华为云 DNS API 凭据（变量名以 acme.sh 文档为准）后：
+- 华为云 DNS 使用 `acme.sh` 的 `dns_huaweicloud` 插件（DNS-01）。该插件用 IAM 用户名/密码认证，需要设置：
 
 ```bash
+export HUAWEICLOUD_Username="IAM 用户名"
+export HUAWEICLOUD_Password="IAM 密码"
+export HUAWEICLOUD_DomainName="账号名/主账号"
+export HUAWEICLOUD_Region="cn-north-4"   # 按 DNS 区域填写，默认 ap-southeast-1
+
 acme.sh --issue --dns dns_huaweicloud \
   -d admin.turtlewiki.com -d '*.frp.turtlewiki.com'
+```
+
+签发后安装到 Nginx 配置引用的路径：
+
+```bash
+mkdir -p /etc/nginx/certs
+acme.sh --install-cert -d admin.turtlewiki.com \
+  --key-file       /etc/nginx/certs/turtlewiki.com.key \
+  --fullchain-file /etc/nginx/certs/turtlewiki.com.pem \
+  --reloadcmd      "systemctl reload nginx"
 ```
 
 ### 目录与权限
@@ -114,8 +136,10 @@ sudo useradd -r -m -s /usr/sbin/nologin frpadmin || true
 
 sudo mkdir -p /opt/frp-admin/{data,backup,logs} /etc/frp /var/lib/frp-admin/backup /var/log/frp
 sudo chown -R frpadmin:frpadmin /opt/frp-admin
+sudo chown -R frpadmin:frpadmin /var/lib/frp-admin
 sudo chown -R frpadmin:frp /etc/frp
-sudo chmod 750 /etc/frp
+# setgid：平台生成的 frps.toml 自动继承 frp 组，frps 才能读取
+sudo chmod 2750 /etc/frp
 sudo chown -R frp:frp /var/log/frp
 
 # frpc 二进制缓存（可选，M2 使用）
@@ -147,6 +171,8 @@ sudo systemctl enable --now frp-admin
 sudo cp deploy/nginx-frp-admin.conf /etc/nginx/conf.d/frp-admin.conf
 sudo nginx -t && sudo systemctl reload nginx
 ```
+
+> 宝塔面板环境：Nginx 配置目录是 `/www/server/panel/vhost/nginx/`，服务用 `/etc/init.d/nginx` 管理，`/etc/nginx` 可能不存在。
 
 要点：
 

@@ -67,7 +67,7 @@ public class FrpsConfigService {
             sb.append("webServer.user = \"").append(escape(node.getAdminUser())).append("\"\n");
             sb.append("webServer.password = \"").append(escape(adminPassword)).append("\"\n");
         }
-        sb.append("webServer.enablePrometheus = true\n\n");
+        sb.append("enablePrometheus = true\n\n");
 
         sb.append("transport.tls.force = true\n");
         sb.append("transport.maxPoolCount = 10\n");
@@ -79,6 +79,7 @@ public class FrpsConfigService {
         }
         sb.append("]\n\n");
 
+        sb.append("proxyBindAddr = \"127.0.0.1\"\n");
         sb.append("vhostHTTPPort = ").append(node.getVhostHttpPort()).append("\n");
         sb.append("subDomainHost = \"").append(escape(node.getSubdomainHost())).append("\"\n\n");
 

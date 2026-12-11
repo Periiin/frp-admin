@@ -70,7 +70,7 @@
 
 | 层 | 选型 | 说明 |
 |---|---|---|
-| 后端 | Java 21 + Spring Boot 3.x | 单体应用，单 jar 部署 |
+| 后端 | Java 17 + Spring Boot 3.x | 单体应用，单 jar 部署 |
 | ORM | MyBatis-Plus | SQLite 下比 JPA 省心 |
 | 数据库 | SQLite（WAL 模式） | 单文件、零运维、进程内 |
 | 迁移 | Flyway（优先）；不兼容则启动时执行版本化 `schema.sql` | 落地时验证 |

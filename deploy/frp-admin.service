@@ -11,7 +11,7 @@ EnvironmentFile=/opt/frp-admin/config/env
 ExecStart=/usr/bin/java $JAVA_OPTS -jar /opt/frp-admin/app.jar
 Restart=always
 RestartSec=5
-NoNewPrivileges=true
+# 平台需要 sudo 重启 frps，不能启用 NoNewPrivileges（会阻止 setuid）
 PrivateTmp=true
 
 [Install]
