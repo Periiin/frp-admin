@@ -866,6 +866,7 @@ com.example.frpadmin
 ```
 /opt/frp-admin/
 ├── app.jar
+├── dist/                       # 前端静态文件，Nginx 直接托管
 ├── config/application.yml
 ├── data/
 │   ├── frp-admin.db
@@ -975,9 +976,12 @@ server {
 
 ### 9.5 构建与发布
 
-- 本地或 CI 构建 `app.jar` 与前端 `dist/`
-- 2G 服务器只运行、不构建
-- 发布脚本：上传 jar → `systemctl restart frp-admin` → 健康检查 `/api/health` → 失败回滚上一版 jar
+- 本地或 CI 构建 `backend/target/frp-admin-*.jar` 与 `frontend/dist/`
+- 2C2G 服务器只运行、不构建
+- 上传 jar 到 `/opt/frp-admin/app.jar`，dist 到 `/opt/frp-admin/dist/`
+- Nginx 从 `/opt/frp-admin/dist` 托管前端，`/api/` 反代到 `127.0.0.1:8080`
+- 静态文件权限：`chmod -R a+rX /opt/frp-admin/dist`
+- 发布：替换 jar/dist → `systemctl restart frp-admin` → `/api/health` → 失败回滚上一版
 
 ---
 

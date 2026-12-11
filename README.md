@@ -53,7 +53,22 @@ cd backend && mvn -DskipTests package
 cd frontend && npm run build
 ```
 
+产物：
+
+- `backend/target/frp-admin-0.1.0.jar`
+- `frontend/dist/`
+
 > 2C2G 服务器不要在机器上构建，本地或 CI 构建后上传。
+
+上传到服务器：
+
+```bash
+scp backend/target/frp-admin-0.1.0.jar root@server:/opt/frp-admin/app.jar
+scp -r frontend/dist root@server:/opt/frp-admin/dist
+ssh root@server 'chmod -R a+rX /opt/frp-admin/dist'
+```
+
+Nginx 从 `/opt/frp-admin/dist` 托管前端，`/api/` 反代到 `127.0.0.1:8080`。
 
 ## 环境变量
 
