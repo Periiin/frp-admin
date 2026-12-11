@@ -7,37 +7,37 @@
 
     <section class="m3-card">
       <el-table v-loading="loading" :data="nodes">
-        <el-table-column label="节点" min-width="180">
+        <el-table-column label="节点" min-width="170">
           <template #default="{ row }">
             <div class="node-name">{{ row.name }}</div>
             <div class="m3-label text-dim">{{ row.serverAddr }}:{{ row.bindPort }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="80">
           <template #default="{ row }">
             <StatusChip :status="row.status" />
           </template>
         </el-table-column>
-        <el-table-column label="版本" width="110">
+        <el-table-column label="版本" width="80">
           <template #default="{ row }">
             <span class="mono m3-label">{{ row.version || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="运行入口" min-width="190">
+        <el-table-column label="运行入口" width="130">
           <template #default="{ row }">
             <div class="m3-label text-muted">vhost :{{ row.vhostHttpPort }}</div>
             <div class="m3-label text-dim">*.{{ row.subdomainHost }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="Token" width="150">
+        <el-table-column label="Token" width="110">
           <template #default="{ row }">
             <span class="mono m3-label">{{ row.tokenMasked }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="最近检查" width="170">
+        <el-table-column label="最近检查" width="130">
           <template #default="{ row }">{{ formatTime(row.lastCheckedAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
+        <el-table-column label="操作" width="200">
           <template #default="{ row }">
             <el-button text size="small" @click="goDetail(row.id)">详情</el-button>
             <el-button text size="small" :loading="testingId === row.id" @click="test(row)">

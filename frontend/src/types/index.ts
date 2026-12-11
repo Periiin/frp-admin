@@ -24,6 +24,7 @@ export interface User {
   maxTunnels: number
   maxPorts: number
   bandwidthLimit?: string
+  monthlyTrafficMb: number
   lastLoginAt?: number
   createdAt: number
 }
@@ -92,6 +93,7 @@ export interface DashboardOverview {
   onlineTunnels: number
   nodes: number
   onlineNodes: number
+  openAlerts: number
   todayInBytes: number
   todayOutBytes: number
   nodeList: DashboardNodeSummary[]
@@ -123,4 +125,117 @@ export interface ConfigHistory {
   content: string
   createdBy?: number
   createdAt: number
+}
+
+export type TunnelType = 'TCP' | 'HTTP'
+
+export interface FrpClient {
+  id: number
+  userId: number
+  username?: string
+  nodeId?: number
+  nodeName?: string
+  name: string
+  status: string
+  agentEnabled: boolean
+  agentMessage?: string
+  agentAppliedAt?: number
+  version?: string
+  lastSeenIp?: string
+  tunnelCount: number
+  onlineTunnelCount: number
+  lastSeenAt?: number
+  createdAt: number
+}
+
+export interface Tunnel {
+  id: number
+  userId: number
+  username?: string
+  clientId: number
+  clientName?: string
+  nodeId: number
+  nodeName?: string
+  name: string
+  proxyName: string
+  type: TunnelType
+  localIp: string
+  localPort: number
+  remotePort?: number
+  subdomain?: string
+  accessAddress?: string
+  encryption: number
+  compression: number
+  bandwidthLimit?: string
+  autoDisabled: number
+  disabledReason?: string
+  status: 'ENABLED' | 'DISABLED'
+  runtimeStatus: string
+  lastOnlineAt?: number
+  remark?: string
+  createdAt: number
+}
+
+export interface NodeOption {
+  id: number
+  name: string
+  serverAddr: string
+  subdomainHost: string
+  status: string
+}
+
+export interface SubdomainCheck {
+  available: boolean
+  message: string
+}
+
+export interface InstallTokenResponse {
+  token: string
+  expiresAt: number
+  command: string
+}
+
+export interface ChartPoint {
+  label: string
+  inBytes: number
+  outBytes: number
+}
+
+export interface TunnelTrafficPoint {
+  time: number
+  inBytes: number
+  outBytes: number
+}
+
+export interface AlertEvent {
+  id: number
+  type: string
+  level: string
+  targetType?: string
+  targetId?: number
+  title: string
+  message?: string
+  status: 'OPEN' | 'CLOSED'
+  notifyStatus?: string
+  notifiedAt?: number
+  createdAt: number
+  closedAt?: number
+}
+
+export interface AlertSettings {
+  enabled: boolean
+  nodeOffline: boolean
+  tunnelOffline: boolean
+  trafficThresholdMb: number
+  webhookUrl: string
+  webhookType: string
+  webhookSecret: string
+  emailEnabled: boolean
+  emailHost: string
+  emailPort: number
+  emailUsername: string
+  emailPassword: string
+  emailFrom: string
+  emailTo: string
+  emailSsl: boolean
 }

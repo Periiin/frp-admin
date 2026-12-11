@@ -1,5 +1,5 @@
 import { del, get, post, put } from '@/utils/request'
-import type { ApplyResult, ConfigHistory, Node, NodeTestResult } from '@/types'
+import type { ApplyResult, ConfigHistory, Node, NodeOption, NodeTestResult } from '@/types'
 
 export interface NodePayload {
   name: string
@@ -13,6 +13,7 @@ export interface NodePayload {
 
 export const nodeApi = {
   list: () => get<Node[]>('/nodes'),
+  options: () => get<NodeOption[]>('/node-options'),
   get: (id: number) => get<Node>(`/nodes/${id}`),
   create: (data: NodePayload) =>
     post<{ node: Node; token: string; adminPassword: string }>('/nodes', data),

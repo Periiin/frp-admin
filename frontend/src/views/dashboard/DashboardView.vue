@@ -7,6 +7,18 @@
       </el-button>
     </PageHeader>
 
+    <el-alert
+      v-if="auth.isAdmin && (overview?.openAlerts ?? 0) > 0"
+      type="warning"
+      :closable="false"
+      show-icon
+    >
+      <template #title>
+        有 {{ overview?.openAlerts }} 条未处理告警
+        <el-button text size="small" @click="router.push('/admin/alerts')">查看</el-button>
+      </template>
+    </el-alert>
+
     <div class="grid-stats">
       <StatCard :icon="User" label="用户总数" :value="overview?.users ?? 0" hint="平台账号" />
       <StatCard
@@ -41,7 +53,7 @@
           </div>
           <div class="legend m3-label text-dim">上行 / 下行</div>
         </div>
-        <TrafficChart v-if="hasTraffic" :points="traffic" />
+        <TrafficChart v-if="hasTraffic" :points="chartPoints" />
         <EmptyState
           v-else
           :icon="DataLine"
@@ -139,6 +151,13 @@ const nodes = computed(() => overview.value?.nodeList ?? [])
 const audits = computed(() => overview.value?.recentAudits ?? [])
 const hasTraffic = computed(() =>
   traffic.value.some((point) => point.inBytes > 0 || point.outBytes > 0)
+)
+const chartPoints = computed(() =>
+  traffic.value.map((point) => ({
+    label: point.day.slice(5),
+    inBytes: point.inBytes,
+    outBytes: point.outBytes
+  }))
 )
 const todayTraffic = computed(() =>
   formatBytes((overview.value?.todayInBytes ?? 0) + (overview.value?.todayOutBytes ?? 0))

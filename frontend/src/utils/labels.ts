@@ -16,7 +16,45 @@ const actionLabels: Record<string, string> = {
   NODE_ROTATE_TOKEN: '轮换节点 Token',
   PORT_POOL_CREATE: '创建端口池',
   PORT_POOL_UPDATE: '修改端口池',
-  PORT_POOL_DELETE: '删除端口池'
+  PORT_POOL_DELETE: '删除端口池',
+  CLIENT_CREATE: '创建客户端',
+  CLIENT_UPDATE: '修改客户端',
+  CLIENT_DELETE: '删除客户端',
+  TUNNEL_CREATE: '创建隧道',
+  TUNNEL_UPDATE: '修改隧道',
+  TUNNEL_STATUS: '修改隧道状态',
+  TUNNEL_DELETE: '删除隧道',
+  CONFIG_DOWNLOAD: '下载配置',
+  INSTALL_TOKEN_CREATE: '生成安装命令',
+  ALERT_RESOLVE: '处理告警',
+  ALERT_SETTINGS_UPDATE: '修改告警设置',
+  ALERT_TEST: '测试告警通知',
+  QUOTA_DISABLE: '流量配额停用',
+  QUOTA_RECOVER: '流量配额恢复',
+  AGENT_ENABLE: '启用 Agent',
+  AGENT_ROTATE: '重新生成 Agent Token',
+  AGENT_DISABLE: '停用 Agent'
+}
+
+const alertTypeLabels: Record<string, string> = {
+  NODE_OFFLINE: '节点离线',
+  TUNNEL_OFFLINE: '隧道离线',
+  TRAFFIC_THRESHOLD: '流量超限',
+  QUOTA_EXCEEDED: '流量配额',
+  TEST: '测试通知'
+}
+
+const alertLevelLabels: Record<string, string> = {
+  INFO: '提示',
+  WARNING: '警告',
+  CRITICAL: '严重'
+}
+
+const notifyStatusLabels: Record<string, string> = {
+  SENT: '已发送',
+  PARTIAL: '部分成功',
+  FAILED: '发送失败',
+  SKIPPED: '未发送'
 }
 
 const targetLabels: Record<string, string> = {
@@ -25,7 +63,8 @@ const targetLabels: Record<string, string> = {
   PORT_POOL: '端口池',
   TUNNEL: '隧道',
   CLIENT: '客户端',
-  SETTINGS: '设置'
+  SETTINGS: '设置',
+  ALERT: '告警'
 }
 
 export function actionLabel(action: string): string {
@@ -35,4 +74,17 @@ export function actionLabel(action: string): string {
 export function targetLabel(type?: string): string {
   if (!type) return '-'
   return targetLabels[type] ?? type
+}
+
+export function alertTypeLabel(type: string): string {
+  return alertTypeLabels[type] ?? type
+}
+
+export function alertLevelLabel(level: string): string {
+  return alertLevelLabels[level] ?? level
+}
+
+export function notifyStatusLabel(status?: string): string {
+  if (!status) return '-'
+  return notifyStatusLabels[status] ?? status
 }

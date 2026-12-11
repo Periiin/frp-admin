@@ -1,6 +1,7 @@
 package com.turtlewiki.frpadmin.dashboard;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.turtlewiki.frpadmin.alert.AlertService;
 import com.turtlewiki.frpadmin.audit.AuditService;
 import com.turtlewiki.frpadmin.monitor.TrafficDailyMapper;
 import com.turtlewiki.frpadmin.node.FrpsNode;
@@ -26,6 +27,7 @@ public class DashboardService {
     private final FrpsNodeMapper nodeMapper;
     private final TrafficDailyMapper trafficDailyMapper;
     private final AuditService auditService;
+    private final AlertService alertService;
 
     public Overview overview() {
         long users = userMapper.selectCount(null);
@@ -53,7 +55,7 @@ public class DashboardService {
                 .toList();
 
         return new Overview(users, tunnels, onlineTunnels, nodes, onlineNodes,
-                todayIn, todayOut, nodeSummaries, recentAudits);
+                alertService.countOpen(), todayIn, todayOut, nodeSummaries, recentAudits);
     }
 
     public List<TrafficPoint> traffic(int days) {
@@ -101,6 +103,7 @@ public class DashboardService {
             long onlineTunnels,
             long nodes,
             long onlineNodes,
+            long openAlerts,
             long todayInBytes,
             long todayOutBytes,
             List<NodeSummary> nodeList,

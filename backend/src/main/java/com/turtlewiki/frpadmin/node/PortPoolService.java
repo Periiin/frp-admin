@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.turtlewiki.frpadmin.audit.AuditService;
 import com.turtlewiki.frpadmin.common.BizException;
+import com.turtlewiki.frpadmin.settings.SettingsService;
 import com.turtlewiki.frpadmin.tunnel.Tunnel;
 import com.turtlewiki.frpadmin.tunnel.TunnelMapper;
 import lombok.RequiredArgsConstructor;
@@ -11,8 +12,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -21,6 +24,7 @@ public class PortPoolService {
     private final PortPoolMapper portPoolMapper;
     private final TunnelMapper tunnelMapper;
     private final FrpsNodeMapper nodeMapper;
+    private final SettingsService settingsService;
     private final AuditService auditService;
 
     public List<PortPoolDtos.Response> listByNode(Long nodeId) {
@@ -118,6 +122,53 @@ public class PortPoolService {
                         .orderByAsc(Tunnel::getRemotePort))
                 .stream().map(Tunnel::getRemotePort).toList();
         return new PortPoolDtos.UsageResponse(pools, usedPorts);
+    }
+
+    /**
+     * 从启用的端口池中找到第一个可用端口；敏感端口和已占用端口会被跳过。
+     */
+    public Integer nextAvailablePort(Long nodeId) {
+        List<PortPool> pools = listEnabledByNode(nodeId);
+        if (pools.isEmpty()) {
+            return null;
+        }
+        Set<Integer> used = new HashSet<>();
+        tunnelMapper.selectList(new LambdaQueryWrapper<Tunnel>()
+                        .eq(Tunnel::getNodeId, nodeId)
+                        .isNotNull(Tunnel::getRemotePort))
+                .forEach(tunnel -> used.add(tunnel.getRemotePort()));
+        Set<Integer> sensitive = settingsService.getSensitivePorts();
+        for (PortPool pool : pools) {
+            for (int port = pool.getStartPort(); port <= pool.getEndPort(); port++) {
+                if (!sensitive.contains(port) && !used.contains(port)) {
+                    return port;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 手填端口时校验：在启用端口池内、非敏感端口、未被占用。
+     */
+    public void validateAssignablePort(Long nodeId, Integer port) {
+        if (port == null) {
+            throw new BizException("端口不能为空");
+        }
+        if (settingsService.getSensitivePorts().contains(port)) {
+            throw new BizException(400, "端口 " + port + " 是敏感端口，不能使用");
+        }
+        boolean inPool = listEnabledByNode(nodeId).stream()
+                .anyMatch(pool -> port >= pool.getStartPort() && port <= pool.getEndPort());
+        if (!inPool) {
+            throw new BizException(400, "端口 " + port + " 不在启用的端口池内");
+        }
+        long used = tunnelMapper.selectCount(new LambdaQueryWrapper<Tunnel>()
+                .eq(Tunnel::getNodeId, nodeId)
+                .eq(Tunnel::getRemotePort, port));
+        if (used > 0) {
+            throw new BizException(409, "端口 " + port + " 已被占用");
+        }
     }
 
     public PortPool require(Long id) {

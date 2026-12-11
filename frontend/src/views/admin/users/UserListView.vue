@@ -24,7 +24,7 @@
       </div>
 
       <el-table v-loading="loading" :data="users">
-        <el-table-column label="用户" min-width="180">
+        <el-table-column label="用户" min-width="160">
           <template #default="{ row }">
             <div class="user-cell">
               <span class="mini-avatar">{{ (row.displayName || row.username).slice(0, 1).toUpperCase() }}</span>
@@ -35,37 +35,49 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="角色" width="110">
+        <el-table-column label="角色" width="90">
           <template #default="{ row }">
             <el-tag :type="row.role === 'ADMIN' ? 'warning' : 'info'" effect="light" round>
               {{ row.role === 'ADMIN' ? '管理员' : '普通用户' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="90">
           <template #default="{ row }">
             <StatusChip :status="row.status" />
           </template>
         </el-table-column>
-        <el-table-column label="配额" min-width="150">
+        <el-table-column label="配额" width="160">
           <template #default="{ row }">
             <div class="m3-label text-muted">隧道 {{ row.maxTunnels }} · 端口 {{ row.maxPorts }}</div>
             <div class="m3-label text-dim">
               {{ row.bandwidthLimit ? `带宽 ${row.bandwidthLimit}` : '带宽不限' }}
             </div>
+            <div class="m3-label text-dim">
+              {{ row.monthlyTrafficMb ? `月流量 ${row.monthlyTrafficMb} MB` : '月流量不限' }}
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="最近登录" width="170">
+        <el-table-column label="最近登录" width="150">
           <template #default="{ row }">{{ formatTime(row.lastLoginAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="270" fixed="right">
+        <el-table-column label="操作" width="220">
           <template #default="{ row }">
             <el-button text size="small" @click="openEdit(row)">编辑</el-button>
             <el-button text size="small" @click="toggleStatus(row)">
               {{ row.status === 'ACTIVE' ? '禁用' : '启用' }}
             </el-button>
-            <el-button text size="small" @click="resetPassword(row)">重置密码</el-button>
-            <el-button text size="small" type="danger" @click="remove(row)">删除</el-button>
+            <el-dropdown trigger="click" @command="(command: string) => handleCommand(command, row)">
+              <el-button text size="small">
+                更多<el-icon class="more-icon"><ArrowDown /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="reset">重置密码</el-dropdown-item>
+                  <el-dropdown-item command="delete" divided>删除</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -121,6 +133,15 @@
         <el-form-item label="带宽限制" prop="bandwidthLimit">
           <el-input v-model="form.bandwidthLimit" placeholder="如 2MB，留空表示不限" />
         </el-form-item>
+        <el-form-item label="月流量配额（MB，0 为不限）" prop="monthlyTrafficMb">
+          <el-input-number
+            v-model="form.monthlyTrafficMb"
+            :min="0"
+            :max="10000000"
+            controls-position="right"
+            style="width: 100%"
+          />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -142,7 +163,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { Plus, Search } from '@element-plus/icons-vue'
+import { Plus, Search, ArrowDown } from '@element-plus/icons-vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import { userApi } from '@/api/user'
@@ -157,6 +178,7 @@ interface UserForm {
   maxTunnels: number
   maxPorts: number
   bandwidthLimit: string
+  monthlyTrafficMb: number
 }
 
 const users = ref<User[]>([])
@@ -198,7 +220,8 @@ function emptyForm(): UserForm {
     role: 'USER',
     maxTunnels: 20,
     maxPorts: 20,
-    bandwidthLimit: ''
+    bandwidthLimit: '',
+    monthlyTrafficMb: 0
   }
 }
 
@@ -234,7 +257,8 @@ function openEdit(user: User) {
     role: user.role,
     maxTunnels: user.maxTunnels,
     maxPorts: user.maxPorts,
-    bandwidthLimit: user.bandwidthLimit ?? ''
+    bandwidthLimit: user.bandwidthLimit ?? '',
+    monthlyTrafficMb: user.monthlyTrafficMb ?? 0
   })
   dialogVisible.value = true
   nextTick(() => formRef.value?.clearValidate())
@@ -253,7 +277,8 @@ async function save() {
         role: form.role,
         maxTunnels: form.maxTunnels,
         maxPorts: form.maxPorts,
-        bandwidthLimit: form.bandwidthLimit
+        bandwidthLimit: form.bandwidthLimit,
+        monthlyTrafficMb: form.monthlyTrafficMb
       })
       ElMessage.success('用户已更新')
     } else {
@@ -264,7 +289,8 @@ async function save() {
         role: form.role,
         maxTunnels: form.maxTunnels,
         maxPorts: form.maxPorts,
-        bandwidthLimit: form.bandwidthLimit || undefined
+        bandwidthLimit: form.bandwidthLimit || undefined,
+        monthlyTrafficMb: form.monthlyTrafficMb
       })
       ElMessage.success('用户已创建')
     }
@@ -321,6 +347,14 @@ async function remove(user: User) {
   await load()
 }
 
+function handleCommand(command: string, user: User) {
+  if (command === 'reset') {
+    resetPassword(user)
+  } else if (command === 'delete') {
+    remove(user)
+  }
+}
+
 async function copyPassword() {
   await copyText(newPassword.value)
   ElMessage.success('已复制')
@@ -354,6 +388,11 @@ onMounted(() => load(1))
 
 .user-name {
   font-weight: 500;
+}
+
+.more-icon {
+  margin-left: 2px;
+  font-size: 11px;
 }
 
 .pager {

@@ -22,6 +22,7 @@ public class SysUser {
     private Integer maxTunnels;
     private Integer maxPorts;
     private String bandwidthLimit;
+    private Integer monthlyTrafficMb;
     private Long lastLoginAt;
 
     @TableField(fill = FieldFill.INSERT)

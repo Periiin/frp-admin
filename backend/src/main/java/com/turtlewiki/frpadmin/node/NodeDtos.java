@@ -106,4 +106,12 @@ public final class NodeDtos {
 
     public record TokenResponse(String token) {
     }
+
+    public record Option(
+            Long id,
+            String name,
+            String serverAddr,
+            String subdomainHost,
+            String status) {
+    }
 }

@@ -8,13 +8,13 @@ import * as echarts from 'echarts/core'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
-import type { TrafficPoint } from '@/types'
+import type { ChartPoint } from '@/types'
 import { formatBytes } from '@/utils/format'
 
 echarts.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer])
 
 const props = defineProps<{
-  points: TrafficPoint[]
+  points: ChartPoint[]
 }>()
 
 const container = ref<HTMLDivElement>()
@@ -26,7 +26,7 @@ function render() {
     chart = echarts.init(container.value)
   }
   chart.setOption({
-    grid: { left: 8, right: 8, top: 24, bottom: 8, containLabel: true },
+    grid: { left: 8, right: 28, top: 24, bottom: 8, containLabel: true },
     tooltip: {
       trigger: 'axis',
       valueFormatter: (value: unknown) => formatBytes(Number(value)),
@@ -44,7 +44,7 @@ function render() {
     },
     xAxis: {
       type: 'category',
-      data: props.points.map((point) => point.day.slice(5)),
+      data: props.points.map((point) => point.label),
       boundaryGap: false,
       axisLine: { show: false },
       axisTick: { show: false },

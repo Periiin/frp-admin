@@ -28,6 +28,9 @@ public class Tunnel {
     private Integer encryption;
     private Integer compression;
     private String bandwidthLimit;
+    private Integer autoDisabled;
+    private String disabledReason;
+    private Long autoDisabledAt;
     private String status;
     private String runtimeStatus;
     private Long lastOnlineAt;

@@ -126,6 +126,7 @@ CREATE TABLE sys_user (
   max_tunnels     INTEGER NOT NULL DEFAULT 20,
   max_ports       INTEGER NOT NULL DEFAULT 20,
   bandwidth_limit TEXT,                             -- 如 "2MB"，空 = 不限
+  monthly_traffic_mb INTEGER NOT NULL DEFAULT 0,   -- 月流量配额 MB，0 = 不限
   last_login_at   INTEGER,
   created_at      INTEGER NOT NULL,
   updated_at      INTEGER NOT NULL
@@ -162,12 +163,15 @@ CREATE TABLE port_pool (
   created_at INTEGER NOT NULL
 );
 
--- 客户端（一台机器；手动模式用于聚合配置，Agent 模式复用）
+-- 客户端（一台机器；绑定一个 frps 节点，手动模式用于聚合配置，Agent 模式复用）
 CREATE TABLE frp_client (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id        INTEGER NOT NULL REFERENCES sys_user(id),
+  node_id        INTEGER REFERENCES frps_node(id),   -- 客户端绑定的节点
   name           TEXT    NOT NULL,
-  agent_key_hash TEXT,                              -- 预留，Agent 鉴权
+  agent_key_hash TEXT,                              -- Agent Token 的 SHA-256
+  agent_message  TEXT,                              -- 最近一次应用结果
+  agent_applied_at INTEGER,
   last_seen_at   INTEGER,
   last_seen_ip   TEXT,
   version        TEXT,
@@ -193,6 +197,9 @@ CREATE TABLE tunnel (
   encryption      INTEGER NOT NULL DEFAULT 0,
   compression     INTEGER NOT NULL DEFAULT 0,
   bandwidth_limit TEXT,
+  auto_disabled   INTEGER NOT NULL DEFAULT 0,       -- 是否因配额被自动停用
+  disabled_reason TEXT,
+  auto_disabled_at INTEGER,
   status          TEXT    NOT NULL DEFAULT 'ENABLED', -- 期望状态 ENABLED/DISABLED
   runtime_status  TEXT    NOT NULL DEFAULT 'UNKNOWN', -- 观测状态 ONLINE/OFFLINE/UNKNOWN
   last_online_at  INTEGER,
@@ -209,12 +216,14 @@ CREATE INDEX        idx_tunnel_client      ON tunnel(client_id);
 
 -- 流量采样（分钟级增量，保留 7 天）
 CREATE TABLE traffic_sample (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  tunnel_id  INTEGER NOT NULL REFERENCES tunnel(id) ON DELETE CASCADE,
-  sampled_at INTEGER NOT NULL,
-  in_bytes   INTEGER NOT NULL DEFAULT 0,
-  out_bytes  INTEGER NOT NULL DEFAULT 0,
-  conn_count INTEGER NOT NULL DEFAULT 0
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  tunnel_id      INTEGER NOT NULL REFERENCES tunnel(id) ON DELETE CASCADE,
+  sampled_at     INTEGER NOT NULL,
+  in_bytes       INTEGER NOT NULL DEFAULT 0,   -- 本次增量
+  out_bytes      INTEGER NOT NULL DEFAULT 0,
+  conn_count     INTEGER NOT NULL DEFAULT 0,
+  cumulative_in  INTEGER NOT NULL DEFAULT 0,   -- frps 当日累计，用于重启后计算增量
+  cumulative_out INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX idx_traffic_sample ON traffic_sample(tunnel_id, sampled_at);
 
@@ -260,6 +269,25 @@ CREATE TABLE frps_config_history (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX idx_frps_config_history ON frps_config_history(node_id, created_at);
+
+-- 告警事件
+CREATE TABLE alert_event (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  type          TEXT    NOT NULL,                 -- NODE_OFFLINE / TUNNEL_OFFLINE / TRAFFIC_THRESHOLD
+  level         TEXT    NOT NULL,                 -- INFO / WARNING / CRITICAL
+  target_type   TEXT,
+  target_id     INTEGER,
+  title         TEXT    NOT NULL,
+  message       TEXT,
+  status        TEXT    NOT NULL DEFAULT 'OPEN',  -- OPEN / CLOSED
+  dedup_key     TEXT,
+  notify_status TEXT,                             -- SENT / PARTIAL / FAILED / SKIPPED
+  notified_at   INTEGER,
+  created_at    INTEGER NOT NULL,
+  closed_at     INTEGER
+);
+CREATE INDEX idx_alert_status ON alert_event(status, created_at);
+CREATE INDEX idx_alert_dedup  ON alert_event(dedup_key, status);
 ```
 
 ### 4.3 关键约定
@@ -398,15 +426,14 @@ log.maxDays = 7
 
 - frps 代理对象包含 `todayTrafficIn` / `todayTrafficOut` / `curConns`（当日累计值）
 - 平台在内存中保存上一次采样值，计算增量后写入 `traffic_sample`
-- 若当前值小于上次值，判定为跨天重置，增量 = 当前值
-- 重启后首次采样增量记 0，避免虚增
-- 每日 00:10 汇总前一天数据到 `traffic_daily`，清理 7 天前采样、365 天前日汇总
+- 采样行同时记录 frps 当日累计值（`cumulative_in/out`），平台重启后据此计算增量，避免重复计入
+- 若当前值小于上次值，判定为跨天或 frps 重启，增量 = 当前值
+- 采样时同步 UPSERT 到 `traffic_daily`；每日 03:30 清理 7 天前采样、365 天前日汇总
 
 **查询粒度**
 
-- 24h：5 分钟点
-- 7d：按小时聚合
-- 30d：按天聚合
+- 24h：5 分钟桶
+- 7d / 30d：按天聚合
 
 ### 5.5 一键安装流程
 
@@ -426,6 +453,50 @@ POST /api/clients/{id}/install-token
 6. 输出 `systemctl status frpc` 结果
 
 Token 规则：绑定单个客户端、TTL 10 分钟、最多使用 5 次、仅 HTTPS、使用记录入审计。
+
+### 5.6 告警
+
+触发来源：
+
+- 节点连续 3 次健康检查失败 → `NODE_OFFLINE`（CRITICAL）
+- 隧道从 ONLINE 变为 OFFLINE、曾被在线过且期望状态为 ENABLED → `TUNNEL_OFFLINE`（WARNING）
+- 单隧道今日流量达到阈值 → `TRAFFIC_THRESHOLD`（WARNING，每天每隧道一次）
+- 用户月流量配额超限 → `QUOTA_EXCEEDED`（WARNING，每月每用户一次，见 5.7）
+
+规则：
+
+- 同一 `dedup_key` 在未处理前不会重复生成和发送
+- 节点/隧道恢复在线时自动关闭对应 OPEN 事件并发送恢复通知
+- 流量超限事件不自动关闭，由管理员处理，或次日按新的日期 key 重新生成
+- 告警总开关关闭时不生成新事件
+
+通知渠道：
+
+- Webhook：通用 JSON / 钉钉机器人 / 企业微信机器人；钉钉支持加签
+- 邮件：SMTP + SSL / STARTTLS；密码或授权码使用 `APP_SECRET_KEY` 加密存储
+- 通知异步发送，结果写入 `notify_status`（SENT / PARTIAL / FAILED / SKIPPED）
+- 设置页支持发送测试通知，验证渠道配置
+
+### 5.7 流量配额
+
+- 用户字段 `monthly_traffic_mb`，`0` 表示不限
+- 用量 = 该用户所有隧道当月 `traffic_daily` 的上下行之和
+- 达到配额后，将该用户所有 ENABLED 隧道置为 DISABLED，并记录 `auto_disabled=1`、`disabled_reason`、`auto_disabled_at`
+- 生成 `QUOTA_EXCEEDED` 告警（`dedup_key = quota-{userId}-{YYYY-MM}`），并写审计
+- 超限期间禁止手动启用 quota 停用的隧道，禁止创建新隧道
+- 管理员提高配额或进入下月后自动恢复：清空 auto_disabled、重新启用隧道、关闭告警并写审计
+- 手动模式下停用只影响后续生成的配置，客户端重新拉取配置后才会真正断开
+
+### 5.8 Agent 自动下发
+
+- 客户端详情启用 Agent：生成长期 Token，存 SHA-256 哈希，安装命令只显示一次
+- 安装脚本安装/更新 frpc、初始配置、`frp-agent.sh`、`frp-agent.service`
+- Agent 每 30 秒 `GET /api/agent/config`（Bearer Token），比较 ETag
+- 配置变化时：`frpc verify` → 备份 → 原子写入 → `systemctl restart frpc` → 失败回滚 → `POST /api/agent/report`
+- 平台记录 `last_seen_at`、`version`、`agent_message`、`agent_applied_at`
+- Token 轮换会使旧 Agent 失效；停用 Agent 只停止自动下发，不会断开已运行的 frpc
+- Agent 端点公开但 Token 鉴权；Token 只显示一次
+- 启用 Agent 后，隧道启停/删除、配额停用等变更约 30 秒内自动应用
 
 ---
 
@@ -503,6 +574,7 @@ Token 规则：绑定单个客户端、TTL 10 分钟、最多使用 5 次、仅 
 | PUT | `/api/clients/{id}` | 改名 |
 | DELETE | `/api/clients/{id}` | 删除（有隧道时拒绝） |
 | GET | `/api/clients/{id}/config` | 配置预览/下载（`download=true`） |
+| GET | `/api/clients/{id}/config/download` | 下载 frpc.toml |
 | POST | `/api/clients/{id}/install-token` | 生成安装命令 |
 | GET | `/api/install/frpc.sh` | 安装脚本（token 鉴权，公开） |
 | GET | `/api/install/frpc.toml` | 配置下载（token 鉴权，公开） |
@@ -544,14 +616,27 @@ Token 规则：绑定单个客户端、TTL 10 分钟、最多使用 5 次、仅 
 | GET | `/api/settings/sensitive-ports` | 敏感端口 |
 | PUT | `/api/settings/sensitive-ports` | 修改 |
 
-**预留（Agent，P1）**
+**告警（ADMIN）**
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/agent/register` | Agent 注册，换取凭证 |
-| POST | `/api/agent/heartbeat` | 心跳 + 版本/状态 |
-| GET | `/api/agent/config` | 拉取 frpc 配置 |
-| POST | `/api/agent/report` | 上报运行结果 |
+| GET | `/api/alerts` | 告警列表（状态 / 类型筛选） |
+| GET | `/api/alerts/summary` | 未处理告警数量 |
+| PUT | `/api/alerts/{id}/resolve` | 处理告警 |
+| GET | `/api/alert-settings` | 通知渠道配置 |
+| PUT | `/api/alert-settings` | 修改通知配置 |
+| POST | `/api/alert-settings/test` | 发送测试通知 |
+
+**Agent（公开，Token 鉴权）**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/clients/{id}/agent-token` | 生成/轮换 Agent Token（仅显示一次） |
+| DELETE | `/api/clients/{id}/agent` | 停用 Agent |
+| GET | `/api/install/frp-agent.sh` | 安装脚本（Agent Token 鉴权） |
+| GET | `/api/agent/config` | 拉取 frpc 配置，返回 ETag |
+| GET | `/api/agent/frpc-bin` | 下载 frpc 二进制 |
+| POST | `/api/agent/report` | 上报应用结果、版本 |
 
 **健康检查**
 
@@ -898,7 +983,7 @@ server {
 
 ## 10. 已知限制（首版必须接受）
 
-1. **手动模式无法即时断开客户端**：平台禁用/删除隧道只是不再生成到配置里，用户机器上已运行的 frpc 仍会继续转发，直到用户重新下载配置并 `frpc reload` 或重启服务。UI 需明确提示「等待客户端重载」。
+1. **未启用 Agent 时无法即时断开客户端**：平台禁用/删除隧道只是不再生成到配置里，用户机器上已运行的 frpc 仍会继续转发，直到用户重新下载配置并 `frpc reload` 或重启服务。启用 Agent 后，变更约 30 秒内自动应用。
 2. **frp token 全局共享**：拿到配置的人可以绕过平台自行添加代理。缓解：`allowPorts` 限制端口范围、`subDomainHost` 限制域名、审计与信任边界。根治：P2 的 frps server plugin 动态鉴权（每用户 token + `NewProxy` 实时校验）。
 3. **单节点**：frps 重启会瞬断所有隧道（客户端会自动重连）。配置变更尽量批量、择时。
 4. **SQLite 单写**：适合当前规模；用户量明显增长再迁 PostgreSQL。

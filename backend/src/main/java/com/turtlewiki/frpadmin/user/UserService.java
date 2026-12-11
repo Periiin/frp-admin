@@ -5,9 +5,12 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.turtlewiki.frpadmin.audit.AuditService;
+import com.turtlewiki.frpadmin.client.FrpClient;
+import com.turtlewiki.frpadmin.client.FrpClientMapper;
 import com.turtlewiki.frpadmin.common.BizException;
 import com.turtlewiki.frpadmin.common.PageResult;
 import com.turtlewiki.frpadmin.crypto.CryptoService;
+import com.turtlewiki.frpadmin.quota.QuotaService;
 import com.turtlewiki.frpadmin.tunnel.Tunnel;
 import com.turtlewiki.frpadmin.tunnel.TunnelMapper;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +26,9 @@ public class UserService {
 
     private final SysUserMapper userMapper;
     private final TunnelMapper tunnelMapper;
+    private final FrpClientMapper clientMapper;
     private final PasswordEncoder passwordEncoder;
+    private final QuotaService quotaService;
     private final AuditService auditService;
 
     public PageResult<UserDtos.Response> page(int page, int size, String keyword) {
@@ -61,6 +66,7 @@ public class UserService {
         user.setMaxPorts(request.maxPorts() == null ? 20 : request.maxPorts());
         user.setBandwidthLimit(StringUtils.hasText(request.bandwidthLimit())
                 ? request.bandwidthLimit().trim() : null);
+        user.setMonthlyTrafficMb(request.monthlyTrafficMb() == null ? 0 : request.monthlyTrafficMb());
         userMapper.insert(user);
         auditService.log("USER_CREATE", "USER", user.getId(),
                 Map.of("username", user.getUsername(), "role", user.getRole()));
@@ -83,6 +89,8 @@ public class UserService {
         String bandwidthLimit = request.bandwidthLimit() == null
                 ? user.getBandwidthLimit()
                 : (request.bandwidthLimit().isBlank() ? null : request.bandwidthLimit().trim());
+        Integer monthlyTrafficMb = request.monthlyTrafficMb() == null
+                ? user.getMonthlyTrafficMb() : request.monthlyTrafficMb();
 
         userMapper.update(null, new LambdaUpdateWrapper<SysUser>()
                 .eq(SysUser::getId, id)
@@ -91,10 +99,12 @@ public class UserService {
                 .set(SysUser::getMaxTunnels, maxTunnels)
                 .set(SysUser::getMaxPorts, maxPorts)
                 .set(SysUser::getBandwidthLimit, bandwidthLimit)
+                .set(SysUser::getMonthlyTrafficMb, monthlyTrafficMb)
                 .set(SysUser::getUpdatedAt, System.currentTimeMillis()));
 
         auditService.log("USER_UPDATE", "USER", id,
                 Map.of("username", user.getUsername(), "role", newRole));
+        quotaService.checkUserQuota(id);
         return UserDtos.Response.from(userMapper.selectById(id));
     }
 
@@ -133,6 +143,11 @@ public class UserService {
                 .eq(Tunnel::getUserId, id));
         if (tunnels > 0) {
             throw new BizException(409, "该用户下仍有隧道，请先删除或转移隧道");
+        }
+        long clients = clientMapper.selectCount(new LambdaQueryWrapper<FrpClient>()
+                .eq(FrpClient::getUserId, id));
+        if (clients > 0) {
+            throw new BizException(409, "该用户下仍有客户端，请先删除客户端");
         }
         ensureAdminRemains(user, "USER", "DISABLED");
         userMapper.deleteById(id);

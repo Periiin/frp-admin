@@ -86,6 +86,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowDown,
+  Bell,
   Connection,
   Document,
   Expand,
@@ -115,6 +116,7 @@ const mainNav = [
 const adminNav = [
   { label: '节点管理', to: '/admin/nodes', icon: SetUp },
   { label: '用户管理', to: '/admin/users', icon: User },
+  { label: '告警', to: '/admin/alerts', icon: Bell },
   { label: '审计日志', to: '/admin/audit', icon: Document },
   { label: '系统设置', to: '/admin/settings', icon: Setting }
 ]

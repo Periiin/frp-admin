@@ -9,6 +9,7 @@ export interface UserCreatePayload {
   maxTunnels?: number
   maxPorts?: number
   bandwidthLimit?: string
+  monthlyTrafficMb?: number
 }
 
 export interface UserUpdatePayload {
@@ -17,6 +18,7 @@ export interface UserUpdatePayload {
   maxTunnels?: number
   maxPorts?: number
   bandwidthLimit?: string
+  monthlyTrafficMb?: number
 }
 
 export const userApi = {

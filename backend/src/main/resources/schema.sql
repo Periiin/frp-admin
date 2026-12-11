@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS sys_user (
   max_tunnels     INTEGER NOT NULL DEFAULT 20,
   max_ports       INTEGER NOT NULL DEFAULT 20,
   bandwidth_limit TEXT,
+  monthly_traffic_mb INTEGER NOT NULL DEFAULT 0,
   last_login_at   INTEGER,
   created_at      INTEGER NOT NULL,
   updated_at      INTEGER NOT NULL
@@ -48,8 +49,11 @@ CREATE TABLE IF NOT EXISTS port_pool (
 CREATE TABLE IF NOT EXISTS frp_client (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id        INTEGER NOT NULL REFERENCES sys_user(id),
+  node_id        INTEGER REFERENCES frps_node(id),
   name           TEXT    NOT NULL,
   agent_key_hash TEXT,
+  agent_message  TEXT,
+  agent_applied_at INTEGER,
   last_seen_at   INTEGER,
   last_seen_ip   TEXT,
   version        TEXT,
@@ -57,6 +61,10 @@ CREATE TABLE IF NOT EXISTS frp_client (
   created_at     INTEGER NOT NULL,
   updated_at     INTEGER NOT NULL
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_client_user_name ON frp_client(user_id, name);
+CREATE INDEX        IF NOT EXISTS idx_client_user      ON frp_client(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_client_agent_key  ON frp_client(agent_key_hash) WHERE agent_key_hash IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS tunnel (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,6 +82,9 @@ CREATE TABLE IF NOT EXISTS tunnel (
   encryption      INTEGER NOT NULL DEFAULT 0,
   compression     INTEGER NOT NULL DEFAULT 0,
   bandwidth_limit TEXT,
+  auto_disabled   INTEGER NOT NULL DEFAULT 0,
+  disabled_reason TEXT,
+  auto_disabled_at INTEGER,
   status          TEXT    NOT NULL DEFAULT 'ENABLED',
   runtime_status  TEXT    NOT NULL DEFAULT 'UNKNOWN',
   last_online_at  INTEGER,
@@ -89,12 +100,14 @@ CREATE INDEX        IF NOT EXISTS idx_tunnel_user       ON tunnel(user_id);
 CREATE INDEX        IF NOT EXISTS idx_tunnel_client     ON tunnel(client_id);
 
 CREATE TABLE IF NOT EXISTS traffic_sample (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  tunnel_id  INTEGER NOT NULL REFERENCES tunnel(id) ON DELETE CASCADE,
-  sampled_at INTEGER NOT NULL,
-  in_bytes   INTEGER NOT NULL DEFAULT 0,
-  out_bytes  INTEGER NOT NULL DEFAULT 0,
-  conn_count INTEGER NOT NULL DEFAULT 0
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  tunnel_id      INTEGER NOT NULL REFERENCES tunnel(id) ON DELETE CASCADE,
+  sampled_at     INTEGER NOT NULL,
+  in_bytes       INTEGER NOT NULL DEFAULT 0,
+  out_bytes      INTEGER NOT NULL DEFAULT 0,
+  conn_count     INTEGER NOT NULL DEFAULT 0,
+  cumulative_in  INTEGER NOT NULL DEFAULT 0,
+  cumulative_out INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_traffic_sample ON traffic_sample(tunnel_id, sampled_at);
 
@@ -136,3 +149,21 @@ CREATE TABLE IF NOT EXISTS frps_config_history (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_frps_config_history ON frps_config_history(node_id, created_at);
+
+CREATE TABLE IF NOT EXISTS alert_event (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  type          TEXT    NOT NULL,
+  level         TEXT    NOT NULL,
+  target_type   TEXT,
+  target_id     INTEGER,
+  title         TEXT    NOT NULL,
+  message       TEXT,
+  status        TEXT    NOT NULL DEFAULT 'OPEN',
+  dedup_key     TEXT,
+  notify_status TEXT,
+  notified_at   INTEGER,
+  created_at    INTEGER NOT NULL,
+  closed_at     INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_alert_status ON alert_event(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_alert_dedup  ON alert_event(dedup_key, status);

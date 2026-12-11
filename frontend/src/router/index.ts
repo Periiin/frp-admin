@@ -27,10 +27,28 @@ const router = createRouter({
           meta: { title: '隧道' }
         },
         {
+          path: 'tunnels/new',
+          name: 'tunnel-new',
+          component: () => import('@/views/tunnel/TunnelWizardView.vue'),
+          meta: { title: '新建隧道' }
+        },
+        {
+          path: 'tunnels/:id',
+          name: 'tunnel-detail',
+          component: () => import('@/views/tunnel/TunnelDetailView.vue'),
+          meta: { title: '隧道详情' }
+        },
+        {
           path: 'clients',
           name: 'clients',
           component: () => import('@/views/client/ClientListView.vue'),
           meta: { title: '客户端' }
+        },
+        {
+          path: 'clients/:id',
+          name: 'client-detail',
+          component: () => import('@/views/client/ClientDetailView.vue'),
+          meta: { title: '客户端详情' }
         },
         {
           path: 'admin/nodes',
@@ -49,6 +67,12 @@ const router = createRouter({
           name: 'users',
           component: () => import('@/views/admin/users/UserListView.vue'),
           meta: { title: '用户管理', admin: true }
+        },
+        {
+          path: 'admin/alerts',
+          name: 'alerts',
+          component: () => import('@/views/admin/alerts/AlertLogView.vue'),
+          meta: { title: '告警', admin: true }
         },
         {
           path: 'admin/audit',

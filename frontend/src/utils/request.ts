@@ -62,4 +62,23 @@ export async function del<T>(url: string): Promise<T> {
   return (await instance.delete(url)) as unknown as T
 }
 
+export async function download(
+  url: string,
+  filename: string,
+  params?: Record<string, unknown>
+): Promise<void> {
+  const blob = (await instance.get(url, {
+    params,
+    responseType: 'blob'
+  })) as unknown as Blob
+  const objectUrl = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(objectUrl)
+}
+
 export default instance

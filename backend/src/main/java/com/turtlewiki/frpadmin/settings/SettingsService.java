@@ -20,6 +20,22 @@ public class SettingsService {
     public static final String FRPC_VERSION = "frpc_version";
     public static final String FRPC_DOWNLOAD_BASE = "frpc_download_base";
 
+    public static final String ALERT_ENABLED = "alert_enabled";
+    public static final String ALERT_NODE_OFFLINE = "alert_node_offline";
+    public static final String ALERT_TUNNEL_OFFLINE = "alert_tunnel_offline";
+    public static final String ALERT_TRAFFIC_THRESHOLD_MB = "alert_traffic_threshold_mb";
+    public static final String ALERT_WEBHOOK_URL = "alert_webhook_url";
+    public static final String ALERT_WEBHOOK_TYPE = "alert_webhook_type";
+    public static final String ALERT_WEBHOOK_SECRET = "alert_webhook_secret";
+    public static final String ALERT_EMAIL_ENABLED = "alert_email_enabled";
+    public static final String ALERT_EMAIL_HOST = "alert_email_host";
+    public static final String ALERT_EMAIL_PORT = "alert_email_port";
+    public static final String ALERT_EMAIL_USERNAME = "alert_email_username";
+    public static final String ALERT_EMAIL_PASSWORD = "alert_email_password";
+    public static final String ALERT_EMAIL_FROM = "alert_email_from";
+    public static final String ALERT_EMAIL_TO = "alert_email_to";
+    public static final String ALERT_EMAIL_SSL = "alert_email_ssl";
+
     private static final String DEFAULT_SENSITIVE_PORTS =
             "22,23,135,137,138,139,445,1433,1521,2049,3306,3389,5432,5900,6379,9200,11211,27017";
     private static final String DEFAULT_RESERVED_SUBDOMAINS =
@@ -27,7 +43,11 @@ public class SettingsService {
     private static final String DEFAULT_INSTALL_TOKEN_TTL = "600";
     private static final String DEFAULT_FRPC_VERSION = "0.63.0";
     private static final Set<String> ALLOWED_KEYS = Set.of(
-            SENSITIVE_PORTS, RESERVED_SUBDOMAINS, INSTALL_TOKEN_TTL_SECONDS, FRPC_VERSION, FRPC_DOWNLOAD_BASE);
+            SENSITIVE_PORTS, RESERVED_SUBDOMAINS, INSTALL_TOKEN_TTL_SECONDS, FRPC_VERSION, FRPC_DOWNLOAD_BASE,
+            ALERT_ENABLED, ALERT_NODE_OFFLINE, ALERT_TUNNEL_OFFLINE, ALERT_TRAFFIC_THRESHOLD_MB,
+            ALERT_WEBHOOK_URL, ALERT_WEBHOOK_TYPE, ALERT_WEBHOOK_SECRET,
+            ALERT_EMAIL_ENABLED, ALERT_EMAIL_HOST, ALERT_EMAIL_PORT, ALERT_EMAIL_USERNAME,
+            ALERT_EMAIL_PASSWORD, ALERT_EMAIL_FROM, ALERT_EMAIL_TO, ALERT_EMAIL_SSL);
 
     private final SysConfigMapper configMapper;
 
@@ -73,6 +93,11 @@ public class SettingsService {
         } catch (NumberFormatException e) {
             return defaultValue;
         }
+    }
+
+    public boolean getBoolean(String key, boolean defaultValue) {
+        String value = get(key, String.valueOf(defaultValue));
+        return "true".equalsIgnoreCase(value) || "1".equals(value.trim());
     }
 
     public Set<Integer> getSensitivePorts() {

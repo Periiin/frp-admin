@@ -9,8 +9,8 @@
 ## 当前进度
 
 - **M1 已完成**：工程骨架、登录、用户管理、节点管理、端口池、frps 配置应用与回滚、审计日志、仪表盘
-- **M2 待开发**：客户端、隧道 CRUD、端口/子域名分配、frpc 配置生成、一键安装
-- **后续**：Agent、告警、证书自动续期、配额、server plugin 动态鉴权
+- **M2 已完成**：客户端 CRUD、TCP/HTTP 隧道、端口/子域名自动分配、frpc 配置生成、一键安装命令、客户端/隧道运行状态轮询
+- **M3 进行中**：流量采样、日汇总、趋势图、告警（节点/隧道/流量 + Webhook/钉钉/企微/邮件）、流量配额超限自动停用、Agent 自动下发已完成；待做证书自动续期、自定义域名
 
 ## 目录结构
 
@@ -62,7 +62,10 @@ cd frontend && npm run build
 | `APP_DB_PATH` | `./data/frp-admin.db` | SQLite 文件路径 |
 | `APP_SECRET_KEY` | 开发用固定值 | **生产必须覆盖**，Base64 编码的 32 字节 |
 | `APP_ADMIN_PASSWORD` | `admin123` | 首次启动创建 admin 的密码 |
+| `APP_PUBLIC_BASE_URL` | 空 | 安装命令里的外部地址，生产建议设为 `https://admin.turtlewiki.com` |
+| `FRPC_BIN_DIR` | `./data/bin` | 平台缓存的 frpc 二进制目录 |
 | `FRP_APPLY_ENABLED` | `false` | 是否允许平台校验、写入并重启 frps |
+| `FRP_TRAFFIC_INTERVAL_MS` | `300000` | 流量采样间隔，默认 5 分钟 |
 | `FRPS_BIN` | `/usr/local/bin/frps` | frps 二进制路径，用于 `frps verify` |
 | `FRPS_CONFIG` | `/etc/frp/frps.toml` | frps 配置文件路径 |
 | `FRPS_BACKUP_DIR` | `/var/lib/frp-admin/backup` | 配置备份目录 |
@@ -150,6 +153,72 @@ sudo visudo -c
 FRP_APPLY_ENABLED=true
 FRPS_RESTART_CMD=sudo /usr/bin/systemctl restart frps
 ```
+
+### frpc 二进制缓存
+
+一键安装命令会从平台下载 frpc 二进制。管理员需要把对应架构的文件放到 `FRPC_BIN_DIR`，命名规则：
+
+```
+/opt/frp-admin/data/bin/frpc-0.63.0-amd64
+/opt/frp-admin/data/bin/frpc-0.63.0-arm64
+/opt/frp-admin/data/bin/frpc-0.63.0-arm
+```
+
+例如：
+
+```bash
+tar -xzf frp_0.63.0_linux_amd64.tar.gz
+sudo cp frpc /opt/frp-admin/data/bin/frpc-0.63.0-amd64
+sudo chmod 755 /opt/frp-admin/data/bin/frpc-0.63.0-amd64
+sudo chown frpadmin:frpadmin /opt/frp-admin/data/bin/frpc-0.63.0-amd64
+```
+
+安装 token 默认 10 分钟有效、最多使用 5 次；在客户端详情页生成命令即可。
+
+### 告警通知
+
+在「系统设置 → 告警通知」中配置：
+
+- 启用后，节点离线、隧道断开、单隧道今日流量超过阈值会生成告警事件
+- 同一目标同类告警在未处理前不会重复发送；流量超限每天每隧道一次
+- 节点/隧道恢复在线时自动关闭告警并发送恢复通知
+- Webhook 支持通用 JSON、钉钉机器人、企业微信机器人；钉钉可填签名密钥
+- 邮件支持 SMTP，密码/授权码使用 `APP_SECRET_KEY` 加密存储
+- 保存后点「发送测试通知」即可验证渠道
+
+告警事件、未处理数量和恢复状态在「管理 → 告警」页面查看和处理。
+
+### Agent 自动下发
+
+客户端详情页 →「Agent 自动下发」→ 启用 Agent，会生成只显示一次的安装命令：
+
+```bash
+curl -fsSL "https://admin.turtlewiki.com/api/install/frp-agent.sh?token=xxx" | sudo bash
+```
+
+脚本会：
+
+- 下载/更新 frpc 二进制（需要平台已缓存对应架构）
+- 拉取初始 `frpc.toml` 并安装 frpc systemd 服务
+- 安装 `/usr/local/bin/frp-agent.sh` 和 `frp-agent.service`
+- Agent 每 30 秒拉取配置，ETag 变化时 `frpc verify` → 备份 → 重启 → 失败回滚，并回报状态
+
+说明：
+
+- 需要 Linux + systemd + curl，以 root 运行
+- Agent Token 长期有效，只在生成时显示；重新生成会使旧 Agent 失效
+- 停用 Agent 只停止自动下发，不会断开已运行的 frpc
+- 启用 Agent 后，隧道启停/删除、配额停用等变更会在约 30 秒内自动应用，不再需要用户手动 reload
+
+### 流量配额
+
+在「用户管理 → 编辑用户」中可设置「月流量配额（MB）」，`0` 表示不限：
+
+- 用量按该用户所有隧道当月 `traffic_daily` 的上下行之和计算
+- 达到配额后，平台自动停用该用户所有启用中的隧道，并生成 `QUOTA_EXCEEDED` 告警
+- 超限期间禁止手动启用隧道、禁止创建新隧道
+- 管理员提高配额，或进入下个月后，隧道自动恢复启用
+- 手动模式下停用只影响后续生成的配置，客户端重新拉取配置后才会真正断开
 
 ### frps 0.63.0
 

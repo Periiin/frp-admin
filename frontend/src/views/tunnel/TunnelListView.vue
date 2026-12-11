@@ -1,81 +1,183 @@
 <template>
   <div class="page-stack">
-    <PageHeader title="隧道" subtitle="TCP / HTTP 隧道与入口管理" />
+    <PageHeader title="隧道" subtitle="TCP / HTTP 隧道与公网入口">
+      <el-button :icon="Refresh" @click="load">刷新</el-button>
+      <el-button type="primary" :icon="Plus" @click="router.push('/tunnels/new')">新建隧道</el-button>
+    </PageHeader>
 
     <section class="m3-card">
-      <EmptyState
-        :icon="Connection"
-        title="隧道管理将在 M2 上线"
-        description="下一步会支持创建 TCP / HTTP 隧道、端口与子域名自动分配、frpc 配置生成和一键安装。"
-      >
-        <el-button type="primary" disabled>新建隧道（即将上线）</el-button>
-      </EmptyState>
-
-      <div class="roadmap">
-        <div class="roadmap-item">
-          <span class="roadmap-index">01</span>
-          <div>
-            <div class="m3-title">创建隧道</div>
-            <div class="m3-label text-muted">选择类型、填写本地服务、自动分配端口或子域名</div>
-          </div>
-        </div>
-        <div class="roadmap-item">
-          <span class="roadmap-index">02</span>
-          <div>
-            <div class="m3-title">生成配置</div>
-            <div class="m3-label text-muted">按客户端聚合 frpc.toml，支持复制、下载与一键安装</div>
-          </div>
-        </div>
-        <div class="roadmap-item">
-          <span class="roadmap-index">03</span>
-          <div>
-            <div class="m3-title">观察状态</div>
-            <div class="m3-label text-muted">在线状态、连接数与流量趋势，异常时给出提示</div>
-          </div>
-        </div>
+      <div class="toolbar table-toolbar">
+        <el-select v-model="type" placeholder="全部类型" clearable style="width: 130px" @change="load">
+          <el-option label="TCP" value="TCP" />
+          <el-option label="HTTP" value="HTTP" />
+        </el-select>
+        <el-select v-model="status" placeholder="全部状态" clearable style="width: 130px" @change="load">
+          <el-option label="已启用" value="ENABLED" />
+          <el-option label="已禁用" value="DISABLED" />
+        </el-select>
+        <el-input
+          v-model="keyword"
+          placeholder="搜索隧道名称"
+          clearable
+          style="max-width: 240px"
+          @keyup.enter="load"
+          @clear="load"
+        />
+        <el-button @click="load">搜索</el-button>
+        <div class="spacer"></div>
+        <span class="m3-label text-dim">共 {{ tunnels.length }} 条</span>
       </div>
+
+      <el-table v-loading="loading" :data="tunnels">
+        <el-table-column label="隧道" min-width="180">
+          <template #default="{ row }">
+            <div class="tunnel-name">{{ row.name }}</div>
+            <div class="m3-label text-dim">{{ row.clientName || '—' }} · {{ row.type }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="本地服务" width="160">
+          <template #default="{ row }">
+            <span class="mono nowrap">{{ row.localIp }}:{{ row.localPort }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="公网入口" min-width="200">
+          <template #default="{ row }">
+            <div class="mono m3-label access-address">{{ row.accessAddress || '—' }}</div>
+            <div class="m3-label text-dim">
+              {{ row.type === 'TCP' ? `远程端口 ${row.remotePort}` : `子域名 ${row.subdomain}` }}
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="150">
+          <template #default="{ row }">
+            <StatusChip :status="row.runtimeStatus" />
+            <div
+              class="m3-label status-sub"
+              :class="row.autoDisabled === 1 ? 'quota-sub' : 'text-dim'"
+            >
+              {{ row.autoDisabled === 1 ? '配额停用' : (row.status === 'ENABLED' ? '已启用' : '已禁用') }}
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="210">
+          <template #default="{ row }">
+            <el-button text size="small" @click="router.push(`/tunnels/${row.id}`)">详情</el-button>
+            <el-tooltip
+              v-if="row.autoDisabled === 1"
+              content="流量配额超限，调整配额或下月自动恢复"
+              placement="top"
+            >
+              <span class="tooltip-wrap">
+                <el-button text size="small" disabled>启用</el-button>
+              </span>
+            </el-tooltip>
+            <el-button v-else text size="small" @click="toggle(row)">
+              {{ row.status === 'ENABLED' ? '禁用' : '启用' }}
+            </el-button>
+            <el-button text size="small" type="danger" @click="remove(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <EmptyState
+        v-if="!loading && tunnels.length === 0"
+        :icon="Connection"
+        title="还没有隧道"
+        description="创建 TCP 或 HTTP 隧道，把内网服务安全地暴露到公网。"
+      >
+        <el-button type="primary" @click="router.push('/tunnels/new')">新建隧道</el-button>
+      </EmptyState>
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Connection } from '@element-plus/icons-vue'
+import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Connection, Plus, Refresh } from '@element-plus/icons-vue'
 import PageHeader from '@/components/PageHeader.vue'
+import StatusChip from '@/components/StatusChip.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import { tunnelApi } from '@/api/tunnel'
+import type { Tunnel } from '@/types'
+
+const router = useRouter()
+
+const tunnels = ref<Tunnel[]>([])
+const loading = ref(false)
+const type = ref('')
+const status = ref('')
+const keyword = ref('')
+
+async function load() {
+  loading.value = true
+  try {
+    tunnels.value = await tunnelApi.list({
+      type: type.value || undefined,
+      status: status.value || undefined,
+      keyword: keyword.value || undefined
+    })
+  } finally {
+    loading.value = false
+  }
+}
+
+async function toggle(tunnel: Tunnel) {
+  if (tunnel.autoDisabled === 1) {
+    ElMessage.warning('流量配额超限，调整配额或下月自动恢复')
+    return
+  }
+  const next = tunnel.status === 'ENABLED' ? 'DISABLED' : 'ENABLED'
+  await tunnelApi.setStatus(tunnel.id, next)
+  ElMessage.info('状态已更新；客户端未启用 Agent 时需要重新拉取配置后才会生效')
+  await load()
+}
+
+async function remove(tunnel: Tunnel) {
+  try {
+    await ElMessageBox.confirm(
+      `确定删除隧道 ${tunnel.name} 吗？未启用 Agent 的客户端需要重新拉取配置才会断开。`,
+      '删除隧道',
+      { type: 'warning', confirmButtonText: '删除', confirmButtonClass: 'el-button--danger' }
+    )
+  } catch {
+    return
+  }
+  await tunnelApi.remove(tunnel.id)
+  ElMessage.success('隧道已删除')
+  await load()
+}
+
+onMounted(load)
 </script>
 
 <style scoped>
-.roadmap {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 8px;
-  padding-top: 24px;
-  border-top: 1px solid var(--m3-surface-container-high);
+.table-toolbar {
+  margin-bottom: 16px;
 }
 
-.roadmap-item {
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
+.tunnel-name {
+  font-weight: 600;
 }
 
-.roadmap-index {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: var(--m3-surface-container);
-  color: var(--m3-on-surface-variant);
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  font-size: 13px;
-  flex: none;
+.nowrap {
+  white-space: nowrap;
 }
 
-@media (max-width: 900px) {
-  .roadmap {
-    grid-template-columns: 1fr;
-  }
+.access-address {
+  word-break: break-all;
+}
+
+.status-sub {
+  margin-top: 4px;
+}
+
+.quota-sub {
+  color: var(--m3-warning);
+}
+
+.tooltip-wrap {
+  display: inline-block;
 }
 </style>

@@ -4,6 +4,8 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.turtlewiki.frpadmin.audit.AuditService;
+import com.turtlewiki.frpadmin.client.FrpClient;
+import com.turtlewiki.frpadmin.client.FrpClientMapper;
 import com.turtlewiki.frpadmin.common.BizException;
 import com.turtlewiki.frpadmin.crypto.CryptoService;
 import com.turtlewiki.frpadmin.tunnel.Tunnel;
@@ -21,6 +23,7 @@ public class NodeService {
 
     private final FrpsNodeMapper nodeMapper;
     private final TunnelMapper tunnelMapper;
+    private final FrpClientMapper clientMapper;
     private final PortPoolMapper portPoolMapper;
     private final FrpsConfigService configService;
     private final FrpsAdminClient adminClient;
@@ -35,6 +38,15 @@ public class NodeService {
 
     public NodeDtos.Response get(Long id) {
         return toResponse(require(id));
+    }
+
+    public List<NodeDtos.Option> options() {
+        return nodeMapper.selectList(new LambdaQueryWrapper<FrpsNode>()
+                        .orderByAsc(FrpsNode::getId))
+                .stream()
+                .map(node -> new NodeDtos.Option(node.getId(), node.getName(),
+                        node.getServerAddr(), node.getSubdomainHost(), node.getStatus()))
+                .toList();
     }
 
     @Transactional
@@ -85,6 +97,11 @@ public class NodeService {
                 .eq(Tunnel::getNodeId, id));
         if (tunnels > 0) {
             throw new BizException(409, "该节点下仍有隧道，无法删除");
+        }
+        long clients = clientMapper.selectCount(new LambdaQueryWrapper<FrpClient>()
+                .eq(FrpClient::getNodeId, id));
+        if (clients > 0) {
+            throw new BizException(409, "该节点下仍有客户端，请先删除客户端");
         }
         portPoolMapper.delete(new LambdaQueryWrapper<PortPool>().eq(PortPool::getNodeId, id));
         nodeMapper.deleteById(id);

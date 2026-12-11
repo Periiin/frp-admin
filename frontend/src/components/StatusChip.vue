@@ -17,7 +17,9 @@ const statusMap: Record<string, { tone: string; label: string }> = {
   ACTIVE: { tone: 'success', label: '启用' },
   DISABLED: { tone: 'neutral', label: '禁用' },
   ENABLED: { tone: 'success', label: '已启用' },
-  APPLYING: { tone: 'info', label: '应用中' }
+  APPLYING: { tone: 'info', label: '应用中' },
+  OPEN: { tone: 'warning', label: '未处理' },
+  CLOSED: { tone: 'success', label: '已关闭' }
 }
 
 const meta = computed(() => statusMap[props.status] ?? { tone: 'neutral', label: props.status })

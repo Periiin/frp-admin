@@ -27,7 +27,9 @@ public final class UserDtos {
             @Min(value = 0, message = "最大端口数不能为负")
             Integer maxPorts,
             @Size(max = 32, message = "带宽限制格式不正确")
-            String bandwidthLimit) {
+            String bandwidthLimit,
+            @Min(value = 0, message = "月流量配额不能为负")
+            Integer monthlyTrafficMb) {
     }
 
     public record UpdateRequest(
@@ -40,7 +42,9 @@ public final class UserDtos {
             @Min(value = 0, message = "最大端口数不能为负")
             Integer maxPorts,
             @Size(max = 32, message = "带宽限制格式不正确")
-            String bandwidthLimit) {
+            String bandwidthLimit,
+            @Min(value = 0, message = "月流量配额不能为负")
+            Integer monthlyTrafficMb) {
     }
 
     public record StatusRequest(
@@ -61,6 +65,7 @@ public final class UserDtos {
             Integer maxTunnels,
             Integer maxPorts,
             String bandwidthLimit,
+            Integer monthlyTrafficMb,
             Long lastLoginAt,
             Long createdAt) {
 
@@ -74,6 +79,7 @@ public final class UserDtos {
                     user.getMaxTunnels(),
                     user.getMaxPorts(),
                     user.getBandwidthLimit(),
+                    user.getMonthlyTrafficMb(),
                     user.getLastLoginAt(),
                     user.getCreatedAt());
         }

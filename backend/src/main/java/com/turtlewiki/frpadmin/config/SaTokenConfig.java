@@ -14,7 +14,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new SaInterceptor(handle ->
                 SaRouter.match("/api/**")
-                        .notMatch("/api/auth/login", "/api/health", "/api/install/**")
+                        .notMatch("/api/auth/login", "/api/health", "/api/install/**", "/api/agent/**")
                         .check(r -> StpUtil.checkLogin())
         )).addPathPatterns("/**");
     }
