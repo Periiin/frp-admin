@@ -1,0 +1,59 @@
+server:
+  port: 8080
+  address: 127.0.0.1
+
+spring:
+  application:
+    name: frp-admin
+  datasource:
+    driver-class-name: org.sqlite.JDBC
+    url: jdbc:sqlite:${APP_DB_PATH:./data/frp-admin.db}?journal_mode=WAL&busy_timeout=5000&foreign_keys=on&synchronous=NORMAL
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
+      pool-name: frp-admin-pool
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+  jackson:
+    default-property-inclusion: non_null
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  timeout: 86400
+  active-timeout: 28800
+  is-read-header: true
+  is-read-cookie: false
+  is-concurrent: true
+  is-share: false
+  token-style: uuid
+
+app:
+  # 生产环境务必通过环境变量覆盖：openssl rand -base64 32
+  secret-key: ${APP_SECRET_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+  admin-init-password: ${APP_ADMIN_PASSWORD:admin123}
+  frp:
+    # 本机开发默认关闭，生产环境设为 true
+    apply-enabled: ${FRP_APPLY_ENABLED:false}
+    frps-bin: ${FRPS_BIN:/usr/local/bin/frps}
+    config-path: ${FRPS_CONFIG:/etc/frp/frps.toml}
+    backup-dir: ${FRPS_BACKUP_DIR:/var/lib/frp-admin/backup}
+    restart-command: ${FRPS_RESTART_CMD:sudo systemctl restart frps}
+    health-timeout-ms: 15000
+    verify-timeout-ms: 5000
+    poll-interval-ms: 30000
+
+logging:
+  level:
+    root: INFO
+    com.turtlewiki.frpadmin: INFO
