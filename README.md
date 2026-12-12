@@ -287,6 +287,7 @@ sqlite3 /opt/frp-admin/data/frp-admin.db \
 - [ ] 生产环境覆盖 `APP_SECRET_KEY`
 - [ ] frps dashboard / admin API 只监听 `127.0.0.1`
 - [ ] frps vhost 8081 不在安全组放行；不要用 `proxyBindAddr` 限制，否则 TCP 远程端口也会只绑本机
+- [ ] UFW/安全组放行 `10000-19999`，否则 TCP 隧道外网不可达
 - [ ] 敏感端口策略保持默认或按需收紧
 - [ ] Nginx 开启 HSTS、限制 TLS 版本
 - [ ] 定期检查审计日志
