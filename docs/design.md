@@ -373,7 +373,7 @@ webServer.addr = "127.0.0.1"
 webServer.port = 7500
 webServer.user = "<admin user>"
 webServer.password = "<admin password>"
-webServer.enablePrometheus = true
+enablePrometheus = true
 
 transport.tls.force = true
 transport.maxPoolCount = 10
@@ -391,6 +391,8 @@ log.to = "/var/log/frp/frps.log"
 log.level = "info"
 log.maxDays = 7
 ```
+
+> `proxyBindAddr` 保持默认（跟随 `bindAddr`）。**不要设为 `127.0.0.1`**：它同时作用于 vhost 和 TCP 远程端口，会让 10000-19999 也只绑定本机。`8081` 应由安全组/防火墙阻止公网访问。
 
 应用流程（管理员触发，带每节点互斥锁）：
 

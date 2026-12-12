@@ -176,9 +176,10 @@ sudo nginx -t && sudo systemctl reload nginx
 
 要点：
 
-- `admin.turtlewiki.com` 反代到 `127.0.0.1:8080`
+- `admin.turtlewiki.com` 反代到 `127.0.0.1:8080`（如改 `SERVER_PORT`，同步修改这里的 `proxy_pass`）
 - `*.frp.turtlewiki.com` 终止 TLS 后反代到 `127.0.0.1:8081`，由 frps 按 Host 路由
 - 保留 WebSocket Upgrade 头
+- `frps` 的 vhost 8081 不要加入安全组/放行规则；不要设置 `proxyBindAddr = "127.0.0.1"`，否则 TCP 远程端口也会只绑本机
 
 ### 允许平台重启 frps
 
@@ -285,6 +286,7 @@ sqlite3 /opt/frp-admin/data/frp-admin.db \
 - [ ] 登录后立即修改默认管理员密码
 - [ ] 生产环境覆盖 `APP_SECRET_KEY`
 - [ ] frps dashboard / admin API 只监听 `127.0.0.1`
+- [ ] frps vhost 8081 不在安全组放行；不要用 `proxyBindAddr` 限制，否则 TCP 远程端口也会只绑本机
 - [ ] 敏感端口策略保持默认或按需收紧
 - [ ] Nginx 开启 HSTS、限制 TLS 版本
 - [ ] 定期检查审计日志
@@ -292,6 +294,6 @@ sqlite3 /opt/frp-admin/data/frp-admin.db \
 
 ## 已知限制
 
-- 手动模式下禁用/删除隧道不会立即断开用户已运行的 frpc，需要用户重新下载配置并 reload（M2 会提供安装/重载流程，Agent 后续解决）
+- 未启用 Agent 时，禁用/删除隧道不会立即断开用户已运行的 frpc，需要重新下载配置并 reload；启用 Agent 后约 30 秒内自动应用
 - frp token 全局共享，拿到配置的人可绕过平台自行加代理；P2 通过 server plugin 实现每用户 token
 - 单节点：应用 frps 配置会重启 frps，所有隧道短暂断开并自动重连

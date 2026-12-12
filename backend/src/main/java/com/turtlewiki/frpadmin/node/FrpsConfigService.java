@@ -79,7 +79,8 @@ public class FrpsConfigService {
         }
         sb.append("]\n\n");
 
-        sb.append("proxyBindAddr = \"127.0.0.1\"\n");
+        // 不要设置 proxyBindAddr = "127.0.0.1"：它同时作用于 vhost 和 TCP 远程端口，
+        // 会导致 10000-19999 也只绑定本机。8081 应由安全组/防火墙阻止公网访问。
         sb.append("vhostHTTPPort = ").append(node.getVhostHttpPort()).append("\n");
         sb.append("subDomainHost = \"").append(escape(node.getSubdomainHost())).append("\"\n\n");
 
