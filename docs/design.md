@@ -1,7 +1,7 @@
 # frp-admin 详细设计
 
 > v0.1 · 2026-12-11
-> 场景：个人 / 小团队自用 · 单 frps 节点 · 配置先手动下发，数据模型预留 Agent
+> 场景：个人 / 小团队自用 · 默认单节点，可管理多节点 · 配置支持自动下发（Agent）与手动
 
 ---
 
@@ -62,7 +62,7 @@
 - `admin.turtlewiki.com`：平台入口
 - `*.frp.turtlewiki.com`：隧道子域名，frps `subDomainHost = "frp.turtlewiki.com"`
 - 证书：一张 SAN 证书，包含 `admin.turtlewiki.com` 和 `*.frp.turtlewiki.com`，用 ACME **DNS-01** 签发（`acme.sh` + DNS 服务商 API），续期后 reload Nginx
-- 自定义域名（P1）：用户域名需先做 TXT 归属验证，证书单独处理
+- 自定义域名（仅 HTTP 隧道）：添加域名后用 TXT 记录 `_frp-verify.<domain> = frp-admin-verify=<token>` 验证归属；平台通过 root 辅助脚本调用 `acme.sh`（HTTP-01 webroot）签发/续期证书，并生成独立 Nginx HTTPS server 配置反代到 frps vhost
 
 ---
 
@@ -145,6 +145,7 @@ CREATE TABLE frps_node (
   token_cipher          TEXT    NOT NULL,           -- AES-GCM
   vhost_http_port       INTEGER NOT NULL DEFAULT 8081,
   subdomain_host        TEXT    NOT NULL,           -- frp.turtlewiki.com
+  apply_enabled         INTEGER NOT NULL DEFAULT 1, -- 1=平台自动写本机配置并重启；0=手动部署
   status                TEXT    NOT NULL DEFAULT 'UNKNOWN', -- ONLINE/OFFLINE/UNKNOWN
   version               TEXT,
   last_checked_at       INTEGER,
@@ -213,6 +214,24 @@ CREATE UNIQUE INDEX uk_tunnel_remote_port  ON tunnel(node_id, remote_port)  WHER
 CREATE UNIQUE INDEX uk_tunnel_subdomain    ON tunnel(node_id, subdomain)    WHERE subdomain IS NOT NULL;
 CREATE INDEX        idx_tunnel_user        ON tunnel(user_id);
 CREATE INDEX        idx_tunnel_client      ON tunnel(client_id);
+
+-- 自定义域名（仅 HTTP 隧道）
+CREATE TABLE custom_domain (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  tunnel_id       INTEGER NOT NULL REFERENCES tunnel(id) ON DELETE CASCADE,
+  user_id         INTEGER NOT NULL REFERENCES sys_user(id),
+  domain          TEXT    NOT NULL UNIQUE,              -- 小写 FQDN，全局唯一
+  verify_token    TEXT    NOT NULL,
+  verified        INTEGER NOT NULL DEFAULT 0,
+  verified_at     INTEGER,
+  cert_status     TEXT    NOT NULL DEFAULT 'NONE',      -- NONE / PENDING / ISSUED / FAILED
+  cert_expires_at INTEGER,
+  cert_error      TEXT,
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL
+);
+CREATE INDEX idx_custom_domain_tunnel ON custom_domain(tunnel_id);
+CREATE INDEX idx_custom_domain_user   ON custom_domain(user_id);
 
 -- 流量采样（分钟级增量，保留 7 天）
 CREATE TABLE traffic_sample (
@@ -352,7 +371,11 @@ type = "http"
 localIP = "127.0.0.1"
 localPort = 8080
 subdomain = "u2-web"
+customDomains = ["blog.example.com"]
 ```
+
+- Token 只在配置正文中出现，界面默认脱敏；下载/复制动作写审计。
+- `customDomains` 只包含该隧道下已通过 TXT 验证的自定义域名。
 
 - Token 只在配置正文中出现，界面默认脱敏；下载/复制动作写审计。
 - `bandwidthLimitMode = "server"` 让服务端强制限速，客户端改配置也绕不过。
@@ -505,6 +528,33 @@ Token 规则：绑定单个客户端、TTL 10 分钟、最多使用 5 次、仅 
 - Agent 端点公开但 Token 鉴权；Token 只显示一次
 - 启用 Agent 后，隧道启停/删除、配额停用等变更约 30 秒内自动应用
 
+### 5.9 自定义域名与证书自动化
+
+- 仅 HTTP 隧道支持，每个隧道最多 10 个域名；域名全局唯一，禁止使用平台自身域名、节点地址及 `subDomainHost` 后缀
+- 添加域名时生成随机 `verify_token`，返回 TXT 记录：`_frp-verify.<domain>` = `frp-admin-verify=<token>`
+- 验证通过 DoH JSON 接口（默认 `https://dns.alidns.com/resolve`）查询 TXT；通过后置 `verified=1` 并写入 frpc 配置
+- 证书签发：平台异步调用 sudo 辅助脚本 `frp-cert-helper issue <domain>`：
+  1. 写入仅监听 80 的临时 Nginx server（`/.well-known/acme-challenge/` 指向 webroot）并 reload
+  2. 执行 `acme.sh --issue -d <domain> --webroot <webroot>`（HTTP-01）
+  3. 执行 `acme.sh --install-cert` 安装 fullchain/key 到证书目录，并记录 `--reloadcmd`
+  4. 写入 80 + 443 完整 Nginx server（443 反代 `127.0.0.1:8081`，`.well-known` 放行）并 `nginx -t` + reload
+  5. 输出 `CERT_EXISTS=1` / `CERT_EXPIRES_AT=<epoch>`，平台更新证书状态与到期时间
+- 失败时清理临时 Nginx 配置并回滚到原有配置；错误信息写入 `cert_error`
+- 平台每 6 小时调用辅助脚本 `status` 刷新到期时间；acme.sh 自带 cron 在到期前自动续期并执行 install-cert 的 reloadcmd
+- 删除域名或删除隧道会调用辅助脚本 `remove` 清理 Nginx 配置、证书与 acme.sh 记录
+- 证书自动化开关 `DOMAIN_CERT_ENABLED` 默认关闭；关闭时仅允许域名管理与 TXT 验证，不允许签发证书
+- Nginx 反代目标按隧道所属节点确定：`apply_enabled=1`（本机节点）用 `127.0.0.1:<vhostHttpPort>`；手动节点用 `<serverAddr>:<vhostHttpPort>`
+
+### 5.10 多节点
+
+- `frps_node` 支持多条记录；端口池、客户端、隧道、流量采样、告警均按 `node_id` 隔离
+- 节点状态轮询和流量采样遍历所有节点，直连各节点 `adminAddr:adminPort`
+- **自动配置下发**（`apply_enabled=1`）：全平台最多一个节点；`apply` 写入本机 `FRPS_CONFIG` 并执行本机重启命令
+- **手动配置下发**（`apply_enabled=0`）：仅生成/预览 `frps.toml`，`apply` 返回 400；管理员复制到该节点部署
+- 新建节点 `applyEnabled` 默认 false；存量节点迁移默认 1，保持单机升级兼容
+- HTTP 子域名入口：每个节点使用自己的 `subdomainHost`，DNS 与 Nginx 需按节点分别指向对应服务器
+- 自定义域名：平台本机 Nginx 反代到隧道所属节点的 `vhostHttpPort`（本机 `127.0.0.1`，远端 `serverAddr`）
+
 ---
 
 ## 6. API 设计
@@ -599,6 +649,11 @@ Token 规则：绑定单个客户端、TTL 10 分钟、最多使用 5 次、仅 
 | PUT | `/api/tunnels/{id}/status` | 启用/禁用 |
 | GET | `/api/tunnels/{id}/traffic` | 流量（24h/7d/30d） |
 | GET | `/api/tunnels/check-subdomain` | 子域名可用性检查 |
+| GET | `/api/tunnels/{tunnelId}/domains` | 自定义域名列表（含 TXT 验证信息） |
+| POST | `/api/tunnels/{tunnelId}/domains` | 添加自定义域名（仅 HTTP 隧道） |
+| POST | `/api/domains/{id}/verify` | 校验 TXT 并标记已验证 |
+| POST | `/api/domains/{id}/issue-cert` | 异步申请 HTTPS 证书 |
+| DELETE | `/api/domains/{id}` | 删除域名并清理 Nginx/证书 |
 
 **仪表盘**
 
@@ -849,7 +904,7 @@ com.example.frpadmin
 - 敏感端口默认拒绝；ADMIN 可带 `confirmSensitive=true` 强制创建，必须写审计
 - 子域名白名单正则 + 保留词；`subDomainHost` 之外的域名无法通过 frps 路由
 - 端口池与 `allowPorts` 对齐；禁止空 `allowPorts`
-- 自定义域名（P1）必须 TXT 验证归属
+- 自定义域名必须 TXT 验证；证书辅助脚本只能通过受限 sudoers 调用，脚本内部再次校验域名格式，Nginx 配置只写 `frp-domain-<domain>.conf`
 
 **平台自身**
 
@@ -997,9 +1052,9 @@ server {
 
 1. **未启用 Agent 时无法即时断开客户端**：平台禁用/删除隧道只是不再生成到配置里，用户机器上已运行的 frpc 仍会继续转发，直到用户重新下载配置并 `frpc reload` 或重启服务。启用 Agent 后，变更约 30 秒内自动应用。
 2. **frp token 全局共享**：拿到配置的人可以绕过平台自行添加代理。缓解：`allowPorts` 限制端口范围、`subDomainHost` 限制域名、审计与信任边界。根治：P2 的 frps server plugin 动态鉴权（每用户 token + `NewProxy` 实时校验）。
-3. **单节点**：frps 重启会瞬断所有隧道（客户端会自动重连）。配置变更尽量批量、择时。
+3. **多节点**：平台可管理多个节点；仅一个本机节点支持自动写入并重启 frps，其余节点需手动部署配置；重启 frps 会瞬断该节点下的隧道（客户端会自动重连）。
 4. **SQLite 单写**：适合当前规模；用户量明显增长再迁 PostgreSQL。
-5. **自定义域名**未支持；泛域名证书依赖 DNS 服务商 API。
+5. **自定义域名**仅支持 HTTP 隧道；证书通过 HTTP-01（A 记录指向本服务器、80 端口公网可达）签发；泛域名证书仍依赖 DNS 服务商 API。
 6. **流量统计精度**依赖 frps 的当日累计值，5 分钟采样，跨天重置有少量误差。
 
 ---

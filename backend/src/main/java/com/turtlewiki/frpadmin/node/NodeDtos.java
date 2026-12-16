@@ -35,7 +35,8 @@ public final class NodeDtos {
             Integer vhostHttpPort,
             @NotBlank(message = "子域名后缀不能为空")
             @Size(max = 128, message = "子域名后缀最长 128 位")
-            String subdomainHost) {
+            String subdomainHost,
+            Boolean applyEnabled) {
     }
 
     public record UpdateRequest(
@@ -62,7 +63,8 @@ public final class NodeDtos {
             Integer vhostHttpPort,
             @NotBlank(message = "子域名后缀不能为空")
             @Size(max = 128, message = "子域名后缀最长 128 位")
-            String subdomainHost) {
+            String subdomainHost,
+            Boolean applyEnabled) {
     }
 
     public record Response(
@@ -79,7 +81,8 @@ public final class NodeDtos {
             String status,
             String version,
             Long lastCheckedAt,
-            Long createdAt) {
+            Long createdAt,
+            boolean applyEnabled) {
     }
 
     public record CreatedResponse(Response node, String token, String adminPassword) {

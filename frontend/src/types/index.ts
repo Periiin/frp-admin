@@ -44,6 +44,7 @@ export interface Node {
   version?: string
   lastCheckedAt?: number
   createdAt: number
+  applyEnabled: boolean
 }
 
 export interface PortPool {
@@ -205,6 +206,23 @@ export interface TunnelTrafficPoint {
   time: number
   inBytes: number
   outBytes: number
+}
+
+export type CertStatus = 'NONE' | 'PENDING' | 'ISSUED' | 'FAILED'
+
+export interface CustomDomain {
+  id: number
+  tunnelId: number
+  domain: string
+  verifyName: string
+  verifyValue: string
+  verified: boolean
+  certStatus: CertStatus
+  certExpiresAt?: number
+  certError?: string
+  accessAddress: string
+  createdAt: number
+  updatedAt?: number
 }
 
 export interface AlertEvent {

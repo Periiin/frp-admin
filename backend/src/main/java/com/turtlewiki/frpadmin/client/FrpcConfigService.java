@@ -3,6 +3,8 @@ package com.turtlewiki.frpadmin.client;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.turtlewiki.frpadmin.common.BizException;
 import com.turtlewiki.frpadmin.crypto.CryptoService;
+import com.turtlewiki.frpadmin.domain.CustomDomain;
+import com.turtlewiki.frpadmin.domain.CustomDomainMapper;
 import com.turtlewiki.frpadmin.node.FrpsNode;
 import com.turtlewiki.frpadmin.node.FrpsNodeMapper;
 import com.turtlewiki.frpadmin.tunnel.Tunnel;
@@ -13,8 +15,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -23,6 +28,7 @@ public class FrpcConfigService {
     private final TunnelMapper tunnelMapper;
     private final FrpsNodeMapper nodeMapper;
     private final SysUserMapper userMapper;
+    private final CustomDomainMapper customDomainMapper;
     private final CryptoService cryptoService;
 
     public String render(FrpClient client) {
@@ -56,6 +62,16 @@ public class FrpcConfigService {
             return sb.toString();
         }
 
+        Map<Long, List<String>> domainsByTunnel = new HashMap<>();
+        List<Long> tunnelIds = tunnels.stream().map(Tunnel::getId).toList();
+        for (CustomDomain domain : customDomainMapper.selectList(new LambdaQueryWrapper<CustomDomain>()
+                .in(CustomDomain::getTunnelId, tunnelIds)
+                .eq(CustomDomain::getVerified, 1)
+                .orderByAsc(CustomDomain::getId))) {
+            domainsByTunnel.computeIfAbsent(domain.getTunnelId(), key -> new ArrayList<>())
+                    .add(domain.getDomain());
+        }
+
         for (Tunnel tunnel : tunnels) {
             sb.append("\n[[proxies]]\n");
             sb.append("name = \"").append(escape(tunnel.getProxyName())).append("\"\n");
@@ -65,8 +81,21 @@ public class FrpcConfigService {
             if ("TCP".equals(tunnel.getType()) && tunnel.getRemotePort() != null) {
                 sb.append("remotePort = ").append(tunnel.getRemotePort()).append("\n");
             }
-            if ("HTTP".equals(tunnel.getType()) && StringUtils.hasText(tunnel.getSubdomain())) {
-                sb.append("subdomain = \"").append(escape(tunnel.getSubdomain())).append("\"\n");
+            if ("HTTP".equals(tunnel.getType())) {
+                if (StringUtils.hasText(tunnel.getSubdomain())) {
+                    sb.append("subdomain = \"").append(escape(tunnel.getSubdomain())).append("\"\n");
+                }
+                List<String> customDomains = domainsByTunnel.getOrDefault(tunnel.getId(), List.of());
+                if (!customDomains.isEmpty()) {
+                    sb.append("customDomains = [");
+                    for (int i = 0; i < customDomains.size(); i++) {
+                        if (i > 0) {
+                            sb.append(", ");
+                        }
+                        sb.append("\"").append(escape(customDomains.get(i))).append("\"");
+                    }
+                    sb.append("]\n");
+                }
             }
             sb.append("transport.useEncryption = ")
                     .append(tunnel.getEncryption() != null && tunnel.getEncryption() == 1).append("\n");

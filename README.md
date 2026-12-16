@@ -10,7 +10,7 @@
 
 - **M1 已完成**：工程骨架、登录、用户管理、节点管理、端口池、frps 配置应用与回滚、审计日志、仪表盘
 - **M2 已完成**：客户端 CRUD、TCP/HTTP 隧道、端口/子域名自动分配、frpc 配置生成、一键安装命令、客户端/隧道运行状态轮询
-- **M3 进行中**：流量采样、日汇总、趋势图、告警（节点/隧道/流量 + Webhook/钉钉/企微/邮件）、流量配额超限自动停用、Agent 自动下发（Linux systemd / Windows 计划任务）、用户默认带宽继承、禁用/重置密码/删除用户强制下线已完成；待做证书自动续期、自定义域名
+- **M3 已完成**：流量采样、日汇总、趋势图、告警（节点/隧道/流量 + Webhook/钉钉/企微/邮件）、流量配额超限自动停用、Agent 自动下发（Linux systemd / Windows 计划任务）、用户默认带宽继承、禁用/重置密码/删除用户强制下线、自定义域名（TXT 验证 + HTTPS 证书自动签发/续期）、多节点管理（每节点独立隧道/端口池/流量；仅一个本机节点自动下发 frps 配置，其余节点手动部署）
 
 ## 目录结构
 
@@ -90,6 +90,9 @@ Nginx 从 `/opt/frp-admin/dist` 托管前端，`/api/` 反代到 `127.0.0.1:8080
 | `FRPS_CONFIG` | `/etc/frp/frps.toml` | frps 配置文件路径 |
 | `FRPS_BACKUP_DIR` | `/var/lib/frp-admin/backup` | 配置备份目录 |
 | `FRPS_RESTART_CMD` | `sudo systemctl restart frps` | 重启命令 |
+| `DOMAIN_CERT_ENABLED` | `false` | 是否启用自定义域名证书自动化（需要 root helper） |
+| `DOMAIN_CERT_HELPER` | `sudo /usr/local/bin/frp-cert-helper` | 证书辅助脚本命令 |
+| `DOMAIN_DNS_RESOLVER_URL` | `https://dns.alidns.com/resolve` | 自定义域名 TXT 验证使用的 DoH JSON 接口 |
 
 生成密钥：
 
@@ -263,6 +266,53 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "irm 'https://admin.turtl
 - 停用 Agent 只停止自动下发，不会断开已运行的 frpc
 - 启用 Agent 后，隧道启停/删除、配额停用等变更会在约 30 秒内自动应用，不再需要用户手动 reload
 
+### 自定义域名与证书自动化
+
+HTTP 隧道详情页 →「自定义域名」：
+
+1. 输入域名（如 `blog.example.com`），平台生成 TXT 验证记录：
+   - 主机记录：`_frp-verify.blog.example.com`
+   - 记录值：`frp-admin-verify=<随机 token>`
+2. 在 DNS 添加 TXT 后点「验证 TXT」；验证通过后域名会写入 `frpc.toml` 的 `customDomains`
+3. 把域名 A 记录指向服务器公网 IP，并确保 80/443 可从公网访问
+4. 点「申请证书」，平台通过辅助脚本调用 `acme.sh`（HTTP-01 webroot）签发证书、生成 Nginx HTTPS 配置并 reload
+5. `acme.sh` 的 cron 负责到期前自动续期；平台每 6 小时刷新一次证书到期时间
+
+首次启用需部署辅助脚本并放行 sudo：
+
+```bash
+sudo install -m 755 deploy/frp-cert-helper.sh /usr/local/bin/frp-cert-helper
+sudo install -m 644 deploy/frp-cert-helper.env.example /etc/default/frp-cert-helper
+# 按实际路径编辑 /etc/default/frp-cert-helper（宝塔默认为 /www/server/panel/vhost/nginx）
+sudo cp deploy/sudoers-frp-admin /etc/sudoers.d/frp-admin
+sudo chmod 440 /etc/sudoers.d/frp-admin
+sudo visudo -c
+```
+
+然后在 `/opt/frp-admin/config/env` 设置 `DOMAIN_CERT_ENABLED=true` 并重启 `frp-admin`。
+
+注意：
+
+- 辅助脚本要求 root（sudoers 仅放行 `/usr/local/bin/frp-cert-helper`），并调用 `/root/.acme.sh/acme.sh`；需先按上方「域名与证书」初始化 acme.sh
+- 脚本生成 `frp-domain-<域名>.conf` 到 `NGINX_VHOST_DIR`（宝塔 Nginx 默认 include `*.conf`），证书写入 `NGINX_CERT_DIR`
+- 证书签发依赖 HTTP-01：域名 A 记录必须指向本服务器且 80 端口公网可达；acme.sh 需已有注册账号
+- 平台只把已验证的自定义域名写入 frpc 配置；删除域名或隧道会清理对应 Nginx 配置与证书
+- TXT 查询默认使用阿里云 DoH；如需更换可设置 `DOMAIN_DNS_RESOLVER_URL`
+
+### 多节点
+
+平台支持添加多个 frps 节点，客户端与隧道绑定节点后，端口池、隧道状态、流量采样与告警按节点隔离。
+
+- 节点的「配置下发」开关：
+  - **自动**：全平台只允许一个节点开启；平台把 `frps.toml` 写入本机 `FRPS_CONFIG`、执行 `frps verify`、备份并重启本机 frps
+  - **手动**：平台只生成/预览 `frps.toml`，由管理员复制到该节点部署；`/api/nodes/{id}/apply` 会被拒绝，避免误写本机配置
+- 新建节点默认「手动」；已有单节点升级后默认保持「自动」
+- HTTP 隧道：每个节点使用自己的 `subdomainHost`；对应域名的 DNS 与 Nginx 泛域名入口需指向该节点
+- 自定义域名证书：平台在本机 Nginx 生成配置并反代到节点 vhost：
+  - 自动节点：`127.0.0.1:<vhostHttpPort>`
+  - 手动节点：`<serverAddr>:<vhostHttpPort>`（需保证平台服务器能访问该地址）
+- 节点状态、frps admin API、流量采样均直接使用各节点的 `adminAddr:adminPort`
+
 ### 流量配额
 
 在「用户管理 → 编辑用户」中可设置「月流量配额（MB）」，`0` 表示不限：
@@ -306,6 +356,7 @@ sqlite3 /opt/frp-admin/data/frp-admin.db \
 - [ ] frps vhost 8081 不在安全组放行；不要用 `proxyBindAddr` 限制，否则 TCP 远程端口也会只绑本机
 - [ ] UFW/安全组放行 `10000-19999`，否则 TCP 隧道外网不可达
 - [ ] 敏感端口策略保持默认或按需收紧
+- [ ] `/usr/local/bin/frp-cert-helper` 仅 root 可写，sudoers 仅放行该脚本
 - [ ] Nginx 开启 HSTS、限制 TLS 版本
 - [ ] 定期检查审计日志
 - [ ] 数据库与备份文件权限 600
@@ -314,4 +365,6 @@ sqlite3 /opt/frp-admin/data/frp-admin.db \
 
 - 未启用 Agent 时，禁用/删除隧道不会立即断开用户已运行的 frpc，需要重新下载配置并 reload；启用 Agent 后约 30 秒内自动应用
 - frp token 全局共享，拿到配置的人可绕过平台自行加代理；P2 通过 server plugin 实现每用户 token
-- 单节点：应用 frps 配置会重启 frps，所有隧道短暂断开并自动重连
+- 平台只支持一个节点开启自动配置下发（写入本机配置并重启本机 frps）；其他节点为手动配置模式，平台不负责写入/重启远端 frps
+- 应用 frps 配置会重启对应节点 frps，该节点隧道短暂断开并自动重连
+- 自定义域名仅支持 HTTP 隧道；证书签发依赖 HTTP-01（A 记录指向本服务器、80 端口公网可达）

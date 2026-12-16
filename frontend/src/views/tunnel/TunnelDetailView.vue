@@ -111,6 +111,93 @@
       </section>
     </div>
 
+    <section v-if="tunnel?.type === 'HTTP'" class="m3-card">
+      <div class="card-head">
+        <div>
+          <div class="m3-title">自定义域名</div>
+          <div class="m3-label text-muted">
+            添加自己的域名后按提示配置 TXT 验证，再申请 HTTPS 证书；域名 A 记录需指向节点服务器，且 80 端口可公网访问。
+          </div>
+        </div>
+        <el-button :icon="Refresh" :loading="domainLoading" @click="loadDomains()">刷新</el-button>
+      </div>
+
+      <div class="domain-add-row">
+        <el-input
+          v-model="newDomain"
+          placeholder="如 blog.example.com"
+          clearable
+          @keyup.enter="addDomain"
+        />
+        <el-button type="primary" :loading="domainAdding" @click="addDomain">添加域名</el-button>
+      </div>
+
+      <div v-if="domains.length" class="domain-list">
+        <div v-for="item in domains" :key="item.id" class="domain-item">
+          <div class="domain-main">
+            <div class="domain-head">
+              <span class="mono domain-name">{{ item.domain }}</span>
+              <el-tag v-if="item.verified" type="success" effect="light" round size="small">
+                已验证
+              </el-tag>
+              <el-tag v-else type="warning" effect="light" round size="small">待验证</el-tag>
+              <el-tag :type="certTagType(item.certStatus)" effect="light" round size="small">
+                {{ certLabel(item.certStatus) }}
+              </el-tag>
+            </div>
+
+            <div v-if="!item.verified" class="verify-box">
+              <div class="m3-label text-dim">在域名 DNS 添加 TXT 记录：</div>
+              <div class="verify-row">
+                <span class="m3-label text-dim">主机记录</span>
+                <span class="mono">{{ item.verifyName }}</span>
+                <el-button text size="small" @click="copy(item.verifyName)">复制</el-button>
+              </div>
+              <div class="verify-row">
+                <span class="m3-label text-dim">记录值</span>
+                <span class="mono">{{ item.verifyValue }}</span>
+                <el-button text size="small" @click="copy(item.verifyValue)">复制</el-button>
+              </div>
+            </div>
+
+            <div v-if="item.certStatus === 'FAILED' && item.certError" class="domain-error">
+              {{ item.certError }}
+            </div>
+            <div v-if="item.certStatus === 'ISSUED' && item.certExpiresAt" class="m3-label text-muted">
+              证书到期：{{ formatTime(item.certExpiresAt) }}
+            </div>
+            <div v-if="item.certStatus === 'PENDING'" class="m3-label text-muted">
+              证书签发中，完成后自动刷新…
+            </div>
+          </div>
+
+          <div class="domain-actions">
+            <el-button
+              v-if="!item.verified"
+              size="small"
+              :loading="verifyingId === item.id"
+              @click="verifyDomain(item)"
+            >
+              验证 TXT
+            </el-button>
+            <el-button
+              v-if="item.verified"
+              size="small"
+              type="primary"
+              plain
+              :loading="issuingId === item.id"
+              :disabled="item.certStatus === 'PENDING'"
+              @click="issueCert(item)"
+            >
+              {{ item.certStatus === 'ISSUED' ? '重新签发' : '申请证书' }}
+            </el-button>
+            <el-button size="small" text type="danger" @click="removeDomain(item)">删除</el-button>
+          </div>
+        </div>
+      </div>
+      <p v-else class="m3-label text-dim domain-empty">还没有自定义域名。</p>
+    </section>
+
     <section class="m3-card">
       <div class="card-head">
         <div>
@@ -189,17 +276,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, DataLine, Edit, View } from '@element-plus/icons-vue'
+import { ArrowLeft, DataLine, Edit, Refresh, View } from '@element-plus/icons-vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TrafficChart from '@/components/TrafficChart.vue'
 import { tunnelApi } from '@/api/tunnel'
 import { clientApi } from '@/api/client'
-import type { ChartPoint, Tunnel, TunnelTrafficPoint } from '@/types'
+import { domainApi } from '@/api/domain'
+import type { ChartPoint, CustomDomain, Tunnel, TunnelTrafficPoint } from '@/types'
 import { copyText, formatTime, relativeTime } from '@/utils/format'
 
 const route = useRoute()
@@ -226,6 +314,14 @@ const editForm = reactive({
 const configVisible = ref(false)
 const configLoading = ref(false)
 const configContent = ref('')
+
+const domains = ref<CustomDomain[]>([])
+const domainLoading = ref(false)
+const domainAdding = ref(false)
+const newDomain = ref('')
+const verifyingId = ref<number | null>(null)
+const issuingId = ref<number | null>(null)
+let domainPollTimer: number | undefined
 
 const ranges = [
   { value: '24h' as const, label: '24 小时' },
@@ -267,9 +363,136 @@ async function load() {
   loading.value = true
   try {
     tunnel.value = await tunnelApi.get(tunnelId)
+    if (tunnel.value?.type === 'HTTP') {
+      await loadDomains()
+    }
   } finally {
     loading.value = false
   }
+}
+
+async function loadDomains(silent = false) {
+  if (!tunnel.value) return
+  if (!silent) domainLoading.value = true
+  try {
+    domains.value = await domainApi.list(tunnel.value.id)
+    if (domains.value.some((item) => item.certStatus === 'PENDING')) {
+      scheduleDomainPoll()
+    } else {
+      clearDomainPoll()
+    }
+  } finally {
+    if (!silent) domainLoading.value = false
+  }
+}
+
+function scheduleDomainPoll() {
+  if (domainPollTimer) return
+  domainPollTimer = window.setTimeout(async () => {
+    domainPollTimer = undefined
+    await loadDomains(true)
+  }, 3000)
+}
+
+function clearDomainPoll() {
+  if (domainPollTimer) {
+    window.clearTimeout(domainPollTimer)
+    domainPollTimer = undefined
+  }
+}
+
+function certLabel(status: string) {
+  switch (status) {
+    case 'PENDING':
+      return '证书签发中'
+    case 'ISSUED':
+      return '证书已签发'
+    case 'FAILED':
+      return '证书失败'
+    default:
+      return '未申请证书'
+  }
+}
+
+function certTagType(status: string): 'success' | 'warning' | 'danger' | 'info' {
+  switch (status) {
+    case 'ISSUED':
+      return 'success'
+    case 'PENDING':
+      return 'warning'
+    case 'FAILED':
+      return 'danger'
+    default:
+      return 'info'
+  }
+}
+
+async function addDomain() {
+  if (!tunnel.value) return
+  const value = newDomain.value.trim()
+  if (!value) {
+    ElMessage.warning('请输入域名')
+    return
+  }
+  domainAdding.value = true
+  try {
+    await domainApi.add(tunnel.value.id, value)
+    newDomain.value = ''
+    ElMessage.success('域名已添加，请按提示配置 TXT 记录')
+    await loadDomains()
+  } finally {
+    domainAdding.value = false
+  }
+}
+
+async function verifyDomain(item: CustomDomain) {
+  verifyingId.value = item.id
+  try {
+    const result = await domainApi.verify(item.id)
+    if (result.verified) {
+      ElMessage.success(result.message)
+    } else {
+      ElMessage.warning(result.message)
+    }
+    await loadDomains()
+  } finally {
+    verifyingId.value = null
+  }
+}
+
+async function issueCert(item: CustomDomain) {
+  try {
+    await ElMessageBox.confirm(
+      `将为 ${item.domain} 申请 HTTPS 证书。请确认域名 A 记录已指向本服务器，且 80 端口可公网访问。`,
+      '申请证书',
+      { type: 'info' }
+    )
+  } catch {
+    return
+  }
+  issuingId.value = item.id
+  try {
+    await domainApi.issueCert(item.id)
+    ElMessage.info('证书签发已开始，完成后会自动刷新')
+    await loadDomains()
+  } finally {
+    issuingId.value = null
+  }
+}
+
+async function removeDomain(item: CustomDomain) {
+  try {
+    await ElMessageBox.confirm(
+      `删除自定义域名 ${item.domain} 会同时移除对应 Nginx 配置和证书，确定继续吗？`,
+      '删除自定义域名',
+      { type: 'warning', confirmButtonText: '删除', confirmButtonClass: 'el-button--danger' }
+    )
+  } catch {
+    return
+  }
+  await domainApi.remove(item.id)
+  ElMessage.success('自定义域名已删除')
+  await loadDomains()
 }
 
 function openEdit() {
@@ -387,6 +610,10 @@ onMounted(() => {
   load()
   loadTraffic()
 })
+
+onBeforeUnmount(() => {
+  clearDomainPoll()
+})
 </script>
 
 <style scoped>
@@ -474,6 +701,85 @@ onMounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+}
+
+.domain-add-row {
+  display: flex;
+  gap: 10px;
+  max-width: 560px;
+}
+
+.domain-list {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.domain-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border-radius: var(--m3-radius-lg);
+  background: var(--m3-surface-container-low);
+}
+
+.domain-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.domain-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.domain-name {
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.verify-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--m3-radius-md);
+  background: var(--m3-surface-container);
+}
+
+.verify-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.domain-error {
+  color: var(--m3-error);
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.domain-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.domain-empty {
+  margin: 14px 0 0;
 }
 
 @media (max-width: 900px) {

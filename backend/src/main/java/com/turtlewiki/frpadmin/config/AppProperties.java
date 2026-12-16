@@ -22,6 +22,7 @@ public class AppProperties {
     private String frpcBinDir = "./data/bin";
 
     private Frp frp = new Frp();
+    private Domain domain = new Domain();
 
     @Data
     public static class Frp {
@@ -35,5 +36,17 @@ public class AppProperties {
         private long verifyTimeoutMs = 5_000;
         private long pollIntervalMs = 30_000;
         private long trafficIntervalMs = 300_000;
+    }
+
+    @Data
+    public static class Domain {
+        /** 是否启用自定义域名证书签发（需要 root 辅助脚本与 acme.sh）。 */
+        private boolean certEnabled = false;
+        /** 证书辅助脚本命令，平台用户经 sudo 调用。 */
+        private String certHelper = "sudo /usr/local/bin/frp-cert-helper";
+        /** DNS TXT 校验使用的 DoH JSON 接口。 */
+        private String dnsResolverUrl = "https://dns.alidns.com/resolve";
+        /** 证书辅助脚本最长执行时间（毫秒）。 */
+        private long certHelperTimeoutMs = 180_000;
     }
 }

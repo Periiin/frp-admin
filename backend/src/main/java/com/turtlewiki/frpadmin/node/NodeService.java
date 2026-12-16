@@ -53,6 +53,10 @@ public class NodeService {
     public NodeDtos.CreatedResponse create(NodeDtos.CreateRequest request) {
         String token = CryptoService.randomToken();
         String adminPassword = CryptoService.randomPassword(16);
+        boolean applyEnabled = Boolean.TRUE.equals(request.applyEnabled());
+        if (applyEnabled) {
+            ensureSingleApplyNode(null);
+        }
 
         FrpsNode node = new FrpsNode();
         node.setName(request.name().trim());
@@ -65,6 +69,7 @@ public class NodeService {
         node.setTokenCipher(cryptoService.encrypt(token));
         node.setVhostHttpPort(request.vhostHttpPort());
         node.setSubdomainHost(request.subdomainHost().trim().toLowerCase());
+        node.setApplyEnabled(applyEnabled ? 1 : 0);
         node.setStatus("UNKNOWN");
         nodeMapper.insert(node);
 
@@ -75,6 +80,11 @@ public class NodeService {
     @Transactional
     public NodeDtos.Response update(Long id, NodeDtos.UpdateRequest request) {
         FrpsNode node = require(id);
+        boolean currentApply = node.getApplyEnabled() == null || node.getApplyEnabled() == 1;
+        boolean applyEnabled = request.applyEnabled() == null ? currentApply : request.applyEnabled();
+        if (applyEnabled) {
+            ensureSingleApplyNode(id);
+        }
         nodeMapper.update(null, new LambdaUpdateWrapper<FrpsNode>()
                 .eq(FrpsNode::getId, id)
                 .set(FrpsNode::getName, request.name().trim())
@@ -84,6 +94,7 @@ public class NodeService {
                 .set(FrpsNode::getAdminPort, request.adminPort())
                 .set(FrpsNode::getVhostHttpPort, request.vhostHttpPort())
                 .set(FrpsNode::getSubdomainHost, request.subdomainHost().trim().toLowerCase())
+                .set(FrpsNode::getApplyEnabled, applyEnabled ? 1 : 0)
                 .set(FrpsNode::getUpdatedAt, System.currentTimeMillis()));
 
         auditService.log("NODE_UPDATE", "NODE", id, Map.of("name", request.name()));
@@ -163,6 +174,17 @@ public class NodeService {
         return node;
     }
 
+    private void ensureSingleApplyNode(Long excludeId) {
+        LambdaQueryWrapper<FrpsNode> query = new LambdaQueryWrapper<FrpsNode>()
+                .eq(FrpsNode::getApplyEnabled, 1);
+        if (excludeId != null) {
+            query.ne(FrpsNode::getId, excludeId);
+        }
+        if (nodeMapper.selectCount(query) > 0) {
+            throw new BizException(400, "平台仅支持一个节点开启自动配置下发，其他节点请手动部署 frps.toml");
+        }
+    }
+
     private void updateStatus(Long id, String status, String version) {
         nodeMapper.update(null, new LambdaUpdateWrapper<FrpsNode>()
                 .eq(FrpsNode::getId, id)
@@ -193,6 +215,7 @@ public class NodeService {
                 node.getStatus(),
                 node.getVersion(),
                 node.getLastCheckedAt(),
-                node.getCreatedAt());
+                node.getCreatedAt(),
+                node.getApplyEnabled() == null || node.getApplyEnabled() == 1);
     }
 }

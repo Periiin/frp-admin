@@ -24,6 +24,7 @@ public class FrpsNode {
     private String tokenCipher;
     private Integer vhostHttpPort;
     private String subdomainHost;
+    private Integer applyEnabled;
     private String status;
     private String version;
     private Long lastCheckedAt;

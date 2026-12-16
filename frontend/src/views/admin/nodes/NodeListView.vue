@@ -29,6 +29,13 @@
             <div class="m3-label text-dim">*.{{ row.subdomainHost }}</div>
           </template>
         </el-table-column>
+        <el-table-column label="配置下发" width="96">
+          <template #default="{ row }">
+            <el-tag :type="row.applyEnabled ? 'success' : 'info'" effect="light" round>
+              {{ row.applyEnabled ? '自动' : '手动' }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="Token" width="110">
           <template #default="{ row }">
             <span class="mono m3-label">{{ row.tokenMasked }}</span>
@@ -78,6 +85,16 @@
             <el-input v-model="form.subdomainHost" placeholder="frp.example.com" />
           </el-form-item>
         </div>
+        <el-form-item label="配置下发">
+          <el-switch
+            v-model="form.applyEnabled"
+            active-text="平台自动写入并重启"
+            inactive-text="仅生成配置手动部署"
+          />
+          <div class="m3-label text-dim form-hint">
+            仅本机部署的节点可开启自动下发；多节点时只能有一个节点开启，其他节点请手动部署 frps.toml。
+          </div>
+        </el-form-item>
         <el-alert
           type="info"
           :closable="false"
@@ -165,7 +182,8 @@ function emptyForm(): NodePayload {
     adminAddr: '127.0.0.1',
     adminPort: 7500,
     vhostHttpPort: 8081,
-    subdomainHost: ''
+    subdomainHost: '',
+    applyEnabled: false
   }
 }
 
@@ -179,7 +197,9 @@ async function load() {
 }
 
 function openCreate() {
-  Object.assign(form, emptyForm())
+  Object.assign(form, emptyForm(), {
+    applyEnabled: !nodes.value.some((node) => node.applyEnabled)
+  })
   dialogVisible.value = true
   nextTick(() => formRef.value?.clearValidate())
 }
@@ -259,6 +279,11 @@ onMounted(load)
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+}
+
+.form-hint {
+  margin-top: 6px;
+  line-height: 1.5;
 }
 
 .cred-row {

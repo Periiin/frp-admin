@@ -71,6 +71,16 @@
                 <el-input v-model="settingsForm.subdomainHost" />
               </el-form-item>
             </div>
+            <el-form-item label="配置下发">
+              <el-switch
+                v-model="settingsForm.applyEnabled"
+                active-text="平台自动写入并重启"
+                inactive-text="仅生成配置手动部署"
+              />
+              <div class="m3-label text-dim form-hint">
+                仅本机节点可开启自动下发；远程节点请关闭并手动部署 frps.toml。
+              </div>
+            </el-form-item>
             <el-button type="primary" :loading="savingSettings" @click="saveSettings">保存设置</el-button>
           </el-form>
         </el-tab-pane>
@@ -115,12 +125,23 @@
             </div>
             <div class="toolbar">
               <el-button :icon="Refresh" :loading="previewLoading" @click="loadPreview">刷新</el-button>
-              <el-button type="primary" :disabled="!previewContent" @click="applyVisible = true">
+              <el-button
+                type="primary"
+                :disabled="!previewContent || !node?.applyEnabled"
+                @click="applyVisible = true"
+              >
                 应用配置
               </el-button>
             </div>
           </div>
 
+          <el-alert
+            v-if="node && !node.applyEnabled"
+            type="info"
+            :closable="false"
+            title="该节点为手动配置模式：平台不会写入或重启本机 frps，请复制下方配置到该节点部署；自定义域名证书的反代目标为该节点的 serverAddr:vhostHTTPPort。"
+            class="preview-alert"
+          />
           <el-alert
             v-if="previewError"
             type="warning"
@@ -289,7 +310,8 @@ function emptyNodeForm(): NodePayload {
     adminAddr: '127.0.0.1',
     adminPort: 7500,
     vhostHttpPort: 8081,
-    subdomainHost: ''
+    subdomainHost: '',
+    applyEnabled: false
   }
 }
 
@@ -303,7 +325,8 @@ async function loadNode() {
     adminAddr: data.adminAddr,
     adminPort: data.adminPort,
     vhostHttpPort: data.vhostHttpPort,
-    subdomainHost: data.subdomainHost
+    subdomainHost: data.subdomainHost,
+    applyEnabled: data.applyEnabled
   })
 }
 
@@ -535,6 +558,11 @@ onMounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+}
+
+.form-hint {
+  margin-top: 6px;
+  line-height: 1.5;
 }
 
 .tab-toolbar {

@@ -8,6 +8,7 @@ import com.turtlewiki.frpadmin.client.FrpClient;
 import com.turtlewiki.frpadmin.client.FrpClientMapper;
 import com.turtlewiki.frpadmin.common.AuthUtil;
 import com.turtlewiki.frpadmin.common.BizException;
+import com.turtlewiki.frpadmin.domain.CustomDomainService;
 import com.turtlewiki.frpadmin.monitor.TrafficDailyMapper;
 import com.turtlewiki.frpadmin.monitor.TrafficSampleMapper;
 import com.turtlewiki.frpadmin.node.FrpsNode;
@@ -51,6 +52,7 @@ public class TunnelService {
     private final SettingsService settingsService;
     private final TrafficSampleMapper sampleMapper;
     private final TrafficDailyMapper dailyMapper;
+    private final CustomDomainService customDomainService;
     private final AuditService auditService;
 
     public List<TunnelDtos.Response> list(String type, String status, Long clientId, String keyword) {
@@ -252,6 +254,7 @@ public class TunnelService {
     @Transactional
     public void delete(Long id) {
         Tunnel tunnel = requireOwned(id);
+        customDomainService.cleanupByTunnel(id);
         tunnelMapper.deleteById(id);
         auditService.log("TUNNEL_DELETE", "TUNNEL", id,
                 Map.of("name", tunnel.getName(), "type", tunnel.getType()));

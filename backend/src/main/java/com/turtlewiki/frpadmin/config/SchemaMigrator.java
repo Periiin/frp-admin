@@ -71,6 +71,10 @@ public class SchemaMigrator implements ApplicationRunner {
                 statement.execute("ALTER TABLE frp_client ADD COLUMN agent_applied_at INTEGER");
                 log.info("schema migrated: frp_client.agent_applied_at added");
             }
+            if (!hasColumn(statement, "frps_node", "apply_enabled")) {
+                statement.execute("ALTER TABLE frps_node ADD COLUMN apply_enabled INTEGER NOT NULL DEFAULT 1");
+                log.info("schema migrated: frps_node.apply_enabled added");
+            }
         }
     }
 

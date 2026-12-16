@@ -98,6 +98,9 @@ public class FrpsConfigService {
         if (node == null) {
             throw new BizException(404, "节点不存在");
         }
+        if (node.getApplyEnabled() != null && node.getApplyEnabled() == 0) {
+            throw new BizException(400, "该节点未开启平台配置下发，请下载 frps.toml 手动部署");
+        }
 
         ReentrantLock lock = locks.computeIfAbsent(nodeId, key -> new ReentrantLock());
         if (!lock.tryLock()) {

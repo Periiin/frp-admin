@@ -9,6 +9,7 @@ export interface NodePayload {
   adminPort: number
   vhostHttpPort: number
   subdomainHost: string
+  applyEnabled: boolean
 }
 
 export const nodeApi = {

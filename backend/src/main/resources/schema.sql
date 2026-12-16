@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS frps_node (
   token_cipher          TEXT    NOT NULL,
   vhost_http_port       INTEGER NOT NULL DEFAULT 8081,
   subdomain_host        TEXT    NOT NULL,
+  apply_enabled         INTEGER NOT NULL DEFAULT 1,
   status                TEXT    NOT NULL DEFAULT 'UNKNOWN',
   version               TEXT,
   last_checked_at       INTEGER,
@@ -98,6 +99,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_tunnel_remote_port ON tunnel(node_id, remot
 CREATE UNIQUE INDEX IF NOT EXISTS uk_tunnel_subdomain   ON tunnel(node_id, subdomain)   WHERE subdomain IS NOT NULL;
 CREATE INDEX        IF NOT EXISTS idx_tunnel_user       ON tunnel(user_id);
 CREATE INDEX        IF NOT EXISTS idx_tunnel_client     ON tunnel(client_id);
+
+CREATE TABLE IF NOT EXISTS custom_domain (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  tunnel_id       INTEGER NOT NULL REFERENCES tunnel(id) ON DELETE CASCADE,
+  user_id         INTEGER NOT NULL REFERENCES sys_user(id),
+  domain          TEXT    NOT NULL UNIQUE,
+  verify_token    TEXT    NOT NULL,
+  verified        INTEGER NOT NULL DEFAULT 0,
+  verified_at     INTEGER,
+  cert_status     TEXT    NOT NULL DEFAULT 'NONE',
+  cert_expires_at INTEGER,
+  cert_error      TEXT,
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_custom_domain_tunnel ON custom_domain(tunnel_id);
+CREATE INDEX IF NOT EXISTS idx_custom_domain_user   ON custom_domain(user_id);
 
 CREATE TABLE IF NOT EXISTS traffic_sample (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -1,2 +1,2 @@
-# 仅允许平台重启/查询 frps，路径需与 `which systemctl` 一致
-frpadmin ALL=(root) NOPASSWD: /usr/bin/systemctl restart frps, /usr/bin/systemctl is-active frps
+# 仅允许平台重启/查询 frps，以及调用证书辅助脚本，路径需与 `which systemctl` 一致
+frpadmin ALL=(root) NOPASSWD: /usr/bin/systemctl restart frps, /usr/bin/systemctl is-active frps, /usr/local/bin/frp-cert-helper

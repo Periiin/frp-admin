@@ -57,6 +57,11 @@ app:
     verify-timeout-ms: 5000
     poll-interval-ms: 30000
     traffic-interval-ms: ${FRP_TRAFFIC_INTERVAL_MS:300000}
+  domain:
+    # 自定义域名证书签发，默认关闭；部署辅助脚本后设为 true
+    cert-enabled: ${DOMAIN_CERT_ENABLED:false}
+    cert-helper: ${DOMAIN_CERT_HELPER:sudo /usr/local/bin/frp-cert-helper}
+    dns-resolver-url: ${DOMAIN_DNS_RESOLVER_URL:https://dns.alidns.com/resolve}
 
 logging:
   level:
