@@ -125,7 +125,7 @@ CREATE TABLE sys_user (
   status          TEXT    NOT NULL DEFAULT 'ACTIVE',-- ACTIVE / DISABLED
   max_tunnels     INTEGER NOT NULL DEFAULT 20,
   max_ports       INTEGER NOT NULL DEFAULT 20,
-  bandwidth_limit TEXT,                             -- 如 "2MB"，空 = 不限
+  bandwidth_limit TEXT,                             -- 如 "2MB"，空 = 不限；隧道未单独设置时作为默认带宽
   monthly_traffic_mb INTEGER NOT NULL DEFAULT 0,   -- 月流量配额 MB，0 = 不限
   last_login_at   INTEGER,
   created_at      INTEGER NOT NULL,
@@ -331,7 +331,7 @@ serverAddr = "frp.turtlewiki.com"
 serverPort = 7000
 auth.token = "<节点 token>"
 transport.tls.enable = true
-log.to = "/var/log/frp/frpc.log"
+log.to = "console"
 log.level = "info"
 log.maxDays = 7
 
@@ -356,6 +356,8 @@ subdomain = "u2-web"
 
 - Token 只在配置正文中出现，界面默认脱敏；下载/复制动作写审计。
 - `bandwidthLimitMode = "server"` 让服务端强制限速，客户端改配置也绕不过。
+- 隧道未设置 `bandwidthLimit` 时继承所属用户的 `sys_user.bandwidth_limit`；两者都为空则不限。
+- `log.to = "console"`：Linux 由 systemd 收集日志，Windows 由计划任务隐藏窗口运行，避免两台机器路径不一致。
 - 生成前可选执行 `frpc verify -c <临时文件>`（需要 frpc 二进制），失败则返回错误。
 
 ### 5.3 frps 配置生成与应用（含回滚）
@@ -492,9 +494,12 @@ Token 规则：绑定单个客户端、TTL 10 分钟、最多使用 5 次、仅 
 ### 5.8 Agent 自动下发
 
 - 客户端详情启用 Agent：生成长期 Token，存 SHA-256 哈希，安装命令只显示一次
-- 安装脚本安装/更新 frpc、初始配置、`frp-agent.sh`、`frp-agent.service`
+- 安装脚本安装/更新 frpc、初始配置、Agent 常驻脚本和服务
+  - Linux：`frp-agent.sh`、`frp-agent.service`、`/etc/frp/frpc.toml`
+  - Windows：`frp-agent.ps1`、开机启动计划任务 `frp-admin-agent`、`%ProgramData%\frp-admin\frpc.toml`
 - Agent 每 30 秒 `GET /api/agent/config`（Bearer Token），比较 ETag
-- 配置变化时：`frpc verify` → 备份 → 原子写入 → `systemctl restart frpc` → 失败回滚 → `POST /api/agent/report`
+- 配置变化时：`frpc verify` → 备份 → 原子写入 → 重启 frpc → 失败回滚 → `POST /api/agent/report`
+- Linux 使用 `systemctl restart frpc`；Windows 使用 `Start-Process frpc.exe -c frpc.toml` 管理子进程
 - 平台记录 `last_seen_at`、`version`、`agent_message`、`agent_applied_at`
 - Token 轮换会使旧 Agent 失效；停用 Agent 只停止自动下发，不会断开已运行的 frpc
 - Agent 端点公开但 Token 鉴权；Token 只显示一次
@@ -635,9 +640,10 @@ Token 规则：绑定单个客户端、TTL 10 分钟、最多使用 5 次、仅 
 |---|---|---|
 | POST | `/api/clients/{id}/agent-token` | 生成/轮换 Agent Token（仅显示一次） |
 | DELETE | `/api/clients/{id}/agent` | 停用 Agent |
-| GET | `/api/install/frp-agent.sh` | 安装脚本（Agent Token 鉴权） |
+| GET | `/api/install/frp-agent.sh` | Linux Agent 安装脚本（Agent Token 鉴权） |
+| GET | `/api/install/frp-agent.ps1` | Windows Agent 安装脚本（Agent Token 鉴权） |
 | GET | `/api/agent/config` | 拉取 frpc 配置，返回 ETag |
-| GET | `/api/agent/frpc-bin` | 下载 frpc 二进制 |
+| GET | `/api/agent/frpc-bin?arch=amd64&os=linux` | 下载 frpc 二进制（`os=linux/windows`） |
 | POST | `/api/agent/report` | 上报应用结果、版本 |
 
 **健康检查**
@@ -823,7 +829,7 @@ com.example.frpadmin
 
 - BCrypt（cost 10）存储密码，最少 8 位
 - 登录失败：同用户名/IP 5 次锁 15 分钟；登录接口限流 10 次/分钟/IP
-- Token：默认 24 小时，活跃自动续期；支持管理员强制下线（Sa-Token）
+- Token：默认 24 小时，活跃自动续期；禁用用户、重置密码、删除用户时调用 `StpUtil.logout(userId)` 强制下线（Sa-Token）
 - 前端 Token 存 `localStorage`，配合严格 CSP；所有写操作走 `Authorization` 头，无 CSRF 面
 
 **授权**

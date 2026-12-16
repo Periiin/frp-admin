@@ -121,6 +121,9 @@ public class UserService {
                 .set(SysUser::getUpdatedAt, System.currentTimeMillis()));
         auditService.log("USER_STATUS", "USER", id,
                 Map.of("username", user.getUsername(), "status", request.status()));
+        if ("DISABLED".equals(request.status())) {
+            StpUtil.logout(id);
+        }
     }
 
     public UserDtos.ResetPasswordResponse resetPassword(Long id) {
@@ -131,6 +134,7 @@ public class UserService {
                 .set(SysUser::getPasswordHash, passwordEncoder.encode(password))
                 .set(SysUser::getUpdatedAt, System.currentTimeMillis()));
         auditService.log("USER_RESET_PASSWORD", "USER", id, Map.of("username", user.getUsername()));
+        StpUtil.logout(id);
         return new UserDtos.ResetPasswordResponse(password);
     }
 
@@ -151,6 +155,7 @@ public class UserService {
         }
         ensureAdminRemains(user, "USER", "DISABLED");
         userMapper.deleteById(id);
+        StpUtil.logout(id);
         auditService.log("USER_DELETE", "USER", id, Map.of("username", user.getUsername()));
     }
 

@@ -82,7 +82,7 @@
         </div>
       </div>
       <p v-else class="m3-body text-muted agent-hint">
-        Agent 是安装在客户端上的轻量 shell 脚本，每 30 秒拉取一次配置。启用后，
+        Agent 是安装在客户端上的轻量脚本（Linux shell / Windows PowerShell），每 30 秒拉取一次配置。启用后，
         隧道启停、删除、配额停用等变更会自动应用，无需用户手动 reload。
       </p>
     </section>
@@ -122,7 +122,7 @@
             Agent 已启用，平台变更会自动下发；手动命令可用于首次安装或重装。
           </template>
           <template v-else>
-            一键安装会从平台下载 frpc 二进制；管理员需先把对应架构的 frpc 放到 data/bin。
+            一键安装会从平台下载 frpc 二进制；管理员需把对应系统/架构的 frpc 放到 data/bin（Linux 如 frpc-0.63.0-amd64，Windows 如 frpc-0.63.0-windows-amd64.exe）。
           </template>
         </div>
       </section>
@@ -183,10 +183,18 @@
         :closable="false"
         title="命令包含长期 Agent Token，只显示一次。重新生成会使旧 Agent 失效。"
       />
-      <pre class="command-pre">{{ agentCommand }}</pre>
+      <div class="agent-command-block">
+        <div class="m3-label text-dim">Linux（systemd，root 执行）</div>
+        <pre class="command-pre">{{ agentCommand }}</pre>
+        <el-button text size="small" @click="copy(agentCommand)">复制 Linux 命令</el-button>
+      </div>
+      <div class="agent-command-block">
+        <div class="m3-label text-dim">Windows（管理员 PowerShell）</div>
+        <pre class="command-pre">{{ agentWindowsCommand }}</pre>
+        <el-button text size="small" @click="copy(agentWindowsCommand)">复制 Windows 命令</el-button>
+      </div>
       <template #footer>
         <el-button @click="agentDialogVisible = false">关闭</el-button>
-        <el-button type="primary" @click="copy(agentCommand)">复制命令</el-button>
       </template>
     </el-dialog>
   </div>
@@ -224,6 +232,7 @@ const agentTokenLoading = ref(false)
 const agentDisabling = ref(false)
 const agentDialogVisible = ref(false)
 const agentCommand = ref('')
+const agentWindowsCommand = ref('')
 
 async function load() {
   loading.value = true
@@ -258,6 +267,7 @@ async function generateAgentToken() {
   try {
     const result = await clientApi.createAgentToken(client.value.id)
     agentCommand.value = result.command
+    agentWindowsCommand.value = result.windowsCommand
     agentDialogVisible.value = true
     ElMessage.success('Agent 安装命令已生成')
     await load()
@@ -355,6 +365,10 @@ onMounted(() => {
 
 .install-block {
   margin-bottom: 8px;
+}
+
+.agent-command-block {
+  margin-top: 14px;
 }
 
 .command-pre {

@@ -72,7 +72,7 @@
           </div>
           <div class="info-row">
             <span>带宽限制</span>
-            <span>{{ tunnel.bandwidthLimit || '不限' }}</span>
+            <span>{{ tunnel.bandwidthLimit || '继承用户默认' }}</span>
           </div>
           <div class="info-row">
             <span>代理名</span>
@@ -170,7 +170,7 @@
           </el-form-item>
         </div>
         <el-form-item label="带宽限制">
-          <el-input v-model="editForm.bandwidthLimit" placeholder="如 2MB，留空表示不限" />
+          <el-input v-model="editForm.bandwidthLimit" placeholder="如 2MB，留空继承用户默认带宽" />
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="editForm.remark" type="textarea" :rows="2" />

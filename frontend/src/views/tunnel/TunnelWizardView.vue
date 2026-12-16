@@ -176,7 +176,7 @@
 
           <div class="field">
             <label class="field-label">带宽限制</label>
-            <el-input v-model="form.bandwidthLimit" placeholder="如 2MB，留空表示不限" />
+            <el-input v-model="form.bandwidthLimit" placeholder="如 2MB，留空继承用户默认带宽" />
           </div>
 
           <div class="field">

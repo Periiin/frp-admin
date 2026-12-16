@@ -74,9 +74,11 @@ public class ClientConfigController {
         String baseUrl = publicUrlService.baseUrl(request).replace("\"", "");
         String command = "curl -fsSL \"" + baseUrl + "/api/install/frp-agent.sh?token="
                 + token + "\" | sudo bash";
+        String windowsCommand = "powershell -NoProfile -ExecutionPolicy Bypass -Command \"irm '"
+                + baseUrl + "/api/install/frp-agent.ps1?token=" + token + "' | iex\"";
         auditService.log(wasEnabled ? "AGENT_ROTATE" : "AGENT_ENABLE", "CLIENT", id,
                 Map.of("name", client.getName()));
-        return ApiResult.ok(new AgentTokenResponse(token, command));
+        return ApiResult.ok(new AgentTokenResponse(token, command, windowsCommand));
     }
 
     @DeleteMapping("/{id}/agent")
@@ -87,6 +89,6 @@ public class ClientConfigController {
         return ApiResult.ok();
     }
 
-    public record AgentTokenResponse(String token, String command) {
+    public record AgentTokenResponse(String token, String command, String windowsCommand) {
     }
 }

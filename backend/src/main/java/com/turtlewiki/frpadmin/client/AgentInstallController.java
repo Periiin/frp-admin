@@ -30,6 +30,17 @@ public class AgentInstallController {
                 .body(buildScript(baseUrl, token));
     }
 
+    @GetMapping(value = "/frp-agent.ps1", produces = "text/plain;charset=UTF-8")
+    public ResponseEntity<String> windowsInstallScript(@RequestParam String token,
+                                                       HttpServletRequest request) {
+        tokenService.resolve(token);
+        String baseUrl = publicUrlService.baseUrl(request).replace("\"", "");
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"install-frp-agent.ps1\"")
+                .body(buildWindowsScript(baseUrl, token));
+    }
+
     private String buildScript(String baseUrl, String token) {
         return """
                 #!/usr/bin/env bash
@@ -186,6 +197,161 @@ public class AgentInstallController {
                 systemctl enable --now frpc
                 systemctl enable --now frp-agent
                 systemctl --no-pager status frpc frp-agent
+                """.formatted(token, baseUrl);
+    }
+
+    private String buildWindowsScript(String baseUrl, String token) {
+        return """
+                $ErrorActionPreference = "Stop"
+
+                if (-not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+                    throw "请以管理员身份运行 PowerShell"
+                }
+
+                $Token = "%s"
+                $Base = "%s"
+                $Dir = Join-Path $env:ProgramData "frp-admin"
+                $TaskName = "frp-admin-agent"
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+
+                $rawArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+                $arch = switch ($rawArch.ToUpper()) {
+                    "AMD64" { "amd64" }
+                    "ARM64" { "arm64" }
+                    default { throw "不支持的架构: $rawArch" }
+                }
+
+                Write-Host "==> 停止旧 Agent / frpc"
+                Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+                Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+                    Where-Object { $_.CommandLine -and $_.CommandLine.Contains("frp-agent.ps1") -and $_.ProcessId -ne $PID } |
+                    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+                $frpcPath = Join-Path $Dir "frpc.exe"
+                $configPath = Join-Path $Dir "frpc.toml"
+                Get-CimInstance Win32_Process -Filter "Name='frpc.exe'" -ErrorAction SilentlyContinue |
+                    Where-Object { $_.CommandLine -and $_.CommandLine.Contains($Dir) } |
+                    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
+                Write-Host "==> 下载 frpc (windows/$arch)"
+                $headers = @{ Authorization = "Bearer $Token" }
+                try {
+                    Invoke-WebRequest -UseBasicParsing -Uri "$Base/api/agent/frpc-bin?arch=$arch&os=windows" -Headers $headers -OutFile $frpcPath -TimeoutSec 60
+                } catch {
+                    throw "下载 frpc 失败，请确认平台已缓存对应架构的 windows frpc 二进制: $($_.Exception.Message)"
+                }
+
+                Write-Host "==> 拉取初始配置"
+                try {
+                    $resp = Invoke-WebRequest -UseBasicParsing -Uri "$Base/api/agent/config" -Headers $headers -TimeoutSec 30
+                } catch {
+                    throw "拉取配置失败，请确认 Agent Token 有效: $($_.Exception.Message)"
+                }
+                $etagHeader = $resp.Headers["ETag"]
+                if ($etagHeader -isnot [string] -and $etagHeader -is [System.Collections.IEnumerable]) { $etagHeader = @($etagHeader)[0] }
+                $etag = ([string]$etagHeader) -replace '"', ''
+                $content = $resp.Content
+                if ($content -is [byte[]]) { $content = [Text.Encoding]::UTF8.GetString($content) }
+                $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+                [IO.File]::WriteAllText($configPath, $content, $utf8NoBom)
+                Set-Content -Path (Join-Path $Dir "agent.token") -Value $Token -NoNewline -Encoding ASCII
+                Set-Content -Path (Join-Path $Dir "agent.base") -Value $Base -NoNewline -Encoding ASCII
+                Set-Content -Path (Join-Path $Dir "config.etag") -Value $etag -NoNewline -Encoding ASCII
+
+                $agentPath = Join-Path $Dir "frp-agent.ps1"
+                $agentScript = @'
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                $Dir = $PSScriptRoot
+                $Base = (Get-Content (Join-Path $Dir "agent.base") -Raw).Trim()
+                $Token = (Get-Content (Join-Path $Dir "agent.token") -Raw).Trim()
+                $Config = Join-Path $Dir "frpc.toml"
+                $Frpc = Join-Path $Dir "frpc.exe"
+                $EtagFile = Join-Path $Dir "config.etag"
+                $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+                $script:proc = $null
+
+                function Start-Frpc {
+                    if ($script:proc -and -not $script:proc.HasExited) { return }
+                    $script:proc = Start-Process -FilePath $Frpc -ArgumentList "-c `"$Config`"" -WorkingDirectory $Dir -WindowStyle Hidden -PassThru
+                }
+
+                function Stop-Frpc {
+                    if ($script:proc -and -not $script:proc.HasExited) {
+                        try { $script:proc.Kill() } catch {}
+                        try { $script:proc.WaitForExit(5000) | Out-Null } catch {}
+                    }
+                    $script:proc = $null
+                }
+
+                function Report([string]$status, [string]$message, [string]$version) {
+                    try {
+                        if (-not $version) { $version = "" }
+                        $body = "status=$([uri]::EscapeDataString($status))&message=$([uri]::EscapeDataString($message))&version=$([uri]::EscapeDataString($version))"
+                        Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$Base/api/agent/report" -Headers @{ Authorization = "Bearer $Token" } -ContentType "application/x-www-form-urlencoded" -Body $body -TimeoutSec 10 | Out-Null
+                    } catch {}
+                }
+
+                Get-CimInstance Win32_Process -Filter "Name='frpc.exe'" -ErrorAction SilentlyContinue |
+                    Where-Object { $_.CommandLine -and $_.CommandLine.Contains($Config) } |
+                    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
+                Start-Frpc
+
+                while ($true) {
+                    try {
+                        if (-not $script:proc -or $script:proc.HasExited) {
+                            $script:proc = $null
+                            Start-Frpc
+                        }
+                        $resp = Invoke-WebRequest -UseBasicParsing -Uri "$Base/api/agent/config" -Headers @{ Authorization = "Bearer $Token" } -TimeoutSec 10
+                        $etagHeader = $resp.Headers["ETag"]
+                        if ($etagHeader -isnot [string] -and $etagHeader -is [System.Collections.IEnumerable]) { $etagHeader = @($etagHeader)[0] }
+                        $etag = ([string]$etagHeader) -replace '"', ''
+                        $old = if (Test-Path $EtagFile) { (Get-Content $EtagFile -Raw).Trim() } else { "" }
+                        if ($etag -and $etag -ne $old) {
+                            $tmp = Join-Path $Dir "frpc.toml.tmp"
+                            $content = $resp.Content
+                            if ($content -is [byte[]]) { $content = [Text.Encoding]::UTF8.GetString($content) }
+                            [IO.File]::WriteAllText($tmp, $content, $Utf8NoBom)
+                            & $Frpc verify -c $tmp 2>&1 | Out-Null
+                            if ($LASTEXITCODE -eq 0) {
+                                $bak = Join-Path $Dir "frpc.toml.bak"
+                                if (Test-Path $Config) { Copy-Item $Config $bak -Force }
+                                Move-Item $tmp $Config -Force
+                                Stop-Frpc
+                                Start-Sleep -Milliseconds 500
+                                Start-Frpc
+                                Start-Sleep -Seconds 2
+                                if ($script:proc -and -not $script:proc.HasExited) {
+                                    Set-Content -Path $EtagFile -Value $etag -NoNewline -Encoding ASCII
+                                    $version = ""
+                                    try { $version = (& $Frpc -v 2>$null | Select-Object -First 1) } catch {}
+                                    Report "APPLIED" "config_applied" "$version"
+                                } else {
+                                    if (Test-Path $bak) { Copy-Item $bak $Config -Force }
+                                    Start-Frpc
+                                    Report "FAILED" "restart_failed" ""
+                                }
+                            } else {
+                                Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+                                Report "FAILED" "verify_failed" ""
+                            }
+                        }
+                    } catch {}
+                    Start-Sleep -Seconds 30
+                }
+                '@
+                [IO.File]::WriteAllText($agentPath, $agentScript, $utf8NoBom)
+
+                $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$agentPath`""
+                $trigger = New-ScheduledTaskTrigger -AtStartup
+                $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+                $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
+                Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+                Start-ScheduledTask -TaskName $TaskName
+                Start-Sleep -Seconds 3
+                Get-ScheduledTask -TaskName $TaskName | Format-List TaskName, State
+                Write-Host "Agent 已安装。目录: $Dir"
                 """.formatted(token, baseUrl);
     }
 }

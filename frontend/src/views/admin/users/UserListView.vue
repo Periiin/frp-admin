@@ -51,7 +51,7 @@
           <template #default="{ row }">
             <div class="m3-label text-muted">隧道 {{ row.maxTunnels }} · 端口 {{ row.maxPorts }}</div>
             <div class="m3-label text-dim">
-              {{ row.bandwidthLimit ? `带宽 ${row.bandwidthLimit}` : '带宽不限' }}
+              {{ row.bandwidthLimit ? `默认带宽 ${row.bandwidthLimit}` : '默认带宽不限' }}
             </div>
             <div class="m3-label text-dim">
               {{ row.monthlyTrafficMb ? `月流量 ${row.monthlyTrafficMb} MB` : '月流量不限' }}
@@ -130,8 +130,11 @@
             />
           </el-form-item>
         </div>
-        <el-form-item label="带宽限制" prop="bandwidthLimit">
-          <el-input v-model="form.bandwidthLimit" placeholder="如 2MB，留空表示不限" />
+        <el-form-item label="默认带宽限制" prop="bandwidthLimit">
+          <el-input
+            v-model="form.bandwidthLimit"
+            placeholder="如 2MB；隧道未单独设置时继承，留空表示不限"
+          />
         </el-form-item>
         <el-form-item label="月流量配额（MB，0 为不限）" prop="monthlyTrafficMb">
           <el-input-number
@@ -150,7 +153,9 @@
     </el-dialog>
 
     <el-dialog v-model="passwordVisible" title="新密码" width="420px">
-      <p class="m3-body text-muted">请立即保存并告知用户，关闭后将无法再次查看。</p>
+      <p class="m3-body text-muted">
+        请立即保存并告知用户，关闭后将无法再次查看。用户已登录的会话已被强制下线。
+      </p>
       <div class="password-box mono">{{ newPassword }}</div>
       <template #footer>
         <el-button @click="passwordVisible = false">关闭</el-button>
@@ -313,14 +318,16 @@ async function toggleStatus(user: User) {
     return
   }
   await userApi.updateStatus(user.id, nextStatus)
-  ElMessage.success(nextStatus === 'ACTIVE' ? '已启用' : '已禁用')
+  ElMessage.success(
+    nextStatus === 'ACTIVE' ? '已启用' : '已禁用，并强制该用户下线'
+  )
   await load()
 }
 
 async function resetPassword(user: User) {
   try {
     await ElMessageBox.confirm(
-      `确定要重置用户 ${user.username} 的密码吗？`,
+      `确定要重置用户 ${user.username} 的密码吗？重置后该用户已登录的会话会被强制下线。`,
       '重置密码',
       { type: 'warning' }
     )

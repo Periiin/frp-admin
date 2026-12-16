@@ -7,6 +7,8 @@ import com.turtlewiki.frpadmin.node.FrpsNode;
 import com.turtlewiki.frpadmin.node.FrpsNodeMapper;
 import com.turtlewiki.frpadmin.tunnel.Tunnel;
 import com.turtlewiki.frpadmin.tunnel.TunnelMapper;
+import com.turtlewiki.frpadmin.user.SysUser;
+import com.turtlewiki.frpadmin.user.SysUserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -20,6 +22,7 @@ public class FrpcConfigService {
 
     private final TunnelMapper tunnelMapper;
     private final FrpsNodeMapper nodeMapper;
+    private final SysUserMapper userMapper;
     private final CryptoService cryptoService;
 
     public String render(FrpClient client) {
@@ -31,6 +34,8 @@ public class FrpcConfigService {
             throw new BizException(404, "客户端绑定的节点不存在");
         }
         String token = cryptoService.decrypt(node.getTokenCipher());
+        SysUser owner = userMapper.selectById(client.getUserId());
+        String userBandwidth = owner == null ? null : owner.getBandwidthLimit();
         List<Tunnel> tunnels = tunnelMapper.selectList(new LambdaQueryWrapper<Tunnel>()
                 .eq(Tunnel::getClientId, client.getId())
                 .eq(Tunnel::getStatus, "ENABLED")
@@ -42,7 +47,7 @@ public class FrpcConfigService {
         sb.append("serverPort = ").append(node.getBindPort()).append("\n");
         sb.append("auth.token = \"").append(escape(token)).append("\"\n");
         sb.append("transport.tls.enable = true\n");
-        sb.append("log.to = \"/var/log/frp/frpc.log\"\n");
+        sb.append("log.to = \"console\"\n");
         sb.append("log.level = \"info\"\n");
         sb.append("log.maxDays = 7\n");
 
@@ -67,9 +72,11 @@ public class FrpcConfigService {
                     .append(tunnel.getEncryption() != null && tunnel.getEncryption() == 1).append("\n");
             sb.append("transport.useCompression = ")
                     .append(tunnel.getCompression() != null && tunnel.getCompression() == 1).append("\n");
-            if (StringUtils.hasText(tunnel.getBandwidthLimit())) {
+            String bandwidthLimit = StringUtils.hasText(tunnel.getBandwidthLimit())
+                    ? tunnel.getBandwidthLimit() : userBandwidth;
+            if (StringUtils.hasText(bandwidthLimit)) {
                 sb.append("transport.bandwidthLimit = \"")
-                        .append(escape(tunnel.getBandwidthLimit())).append("\"\n");
+                        .append(escape(bandwidthLimit)).append("\"\n");
                 sb.append("transport.bandwidthLimitMode = \"server\"\n");
             }
         }

@@ -49,9 +49,10 @@ public class AgentController {
 
     @GetMapping("/frpc-bin")
     public ResponseEntity<Resource> binary(@RequestParam String arch,
+                                           @RequestParam(defaultValue = "linux") String os,
                                            HttpServletRequest request) {
         authenticate(request);
-        Path path = binaryService.resolve(arch);
+        Path path = binaryService.resolve(arch, os);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)

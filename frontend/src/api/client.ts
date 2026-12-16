@@ -19,6 +19,6 @@ export const clientApi = {
   createInstallToken: (id: number) =>
     post<InstallTokenResponse>(`/clients/${id}/install-token`),
   createAgentToken: (id: number) =>
-    post<{ token: string; command: string }>(`/clients/${id}/agent-token`),
+    post<{ token: string; command: string; windowsCommand: string }>(`/clients/${id}/agent-token`),
   disableAgent: (id: number) => del<void>(`/clients/${id}/agent`)
 }

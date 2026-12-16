@@ -10,7 +10,7 @@
 
 - **M1 已完成**：工程骨架、登录、用户管理、节点管理、端口池、frps 配置应用与回滚、审计日志、仪表盘
 - **M2 已完成**：客户端 CRUD、TCP/HTTP 隧道、端口/子域名自动分配、frpc 配置生成、一键安装命令、客户端/隧道运行状态轮询
-- **M3 进行中**：流量采样、日汇总、趋势图、告警（节点/隧道/流量 + Webhook/钉钉/企微/邮件）、流量配额超限自动停用、Agent 自动下发已完成；待做证书自动续期、自定义域名
+- **M3 进行中**：流量采样、日汇总、趋势图、告警（节点/隧道/流量 + Webhook/钉钉/企微/邮件）、流量配额超限自动停用、Agent 自动下发（Linux systemd / Windows 计划任务）、用户默认带宽继承、禁用/重置密码/删除用户强制下线已完成；待做证书自动续期、自定义域名
 
 ## 目录结构
 
@@ -204,6 +204,8 @@ FRPS_RESTART_CMD=sudo /usr/bin/systemctl restart frps
 /opt/frp-admin/data/bin/frpc-0.63.0-amd64
 /opt/frp-admin/data/bin/frpc-0.63.0-arm64
 /opt/frp-admin/data/bin/frpc-0.63.0-arm
+/opt/frp-admin/data/bin/frpc-0.63.0-windows-amd64.exe
+/opt/frp-admin/data/bin/frpc-0.63.0-windows-arm64.exe
 ```
 
 例如：
@@ -214,6 +216,8 @@ sudo cp frpc /opt/frp-admin/data/bin/frpc-0.63.0-amd64
 sudo chmod 755 /opt/frp-admin/data/bin/frpc-0.63.0-amd64
 sudo chown frpadmin:frpadmin /opt/frp-admin/data/bin/frpc-0.63.0-amd64
 ```
+
+Windows 客户端需要从 release 压缩包 `frp_0.63.0_windows_amd64.zip` 中取 `frpc.exe`，重命名为 `frpc-0.63.0-windows-amd64.exe` 后放到同一目录（无需 chmod）。
 
 安装 token 默认 10 分钟有效、最多使用 5 次；在客户端详情页生成命令即可。
 
@@ -232,22 +236,29 @@ sudo chown frpadmin:frpadmin /opt/frp-admin/data/bin/frpc-0.63.0-amd64
 
 ### Agent 自动下发
 
-客户端详情页 →「Agent 自动下发」→ 启用 Agent，会生成只显示一次的安装命令：
+客户端详情页 →「Agent 自动下发」→ 启用 Agent，会生成只显示一次的安装命令（Linux / Windows 两种）：
 
 ```bash
+# Linux（root / sudo）
 curl -fsSL "https://admin.turtlewiki.com/api/install/frp-agent.sh?token=xxx" | sudo bash
+
+# Windows（管理员 PowerShell）
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm 'https://admin.turtlewiki.com/api/install/frp-agent.ps1?token=xxx' | iex"
 ```
 
 脚本会：
 
-- 下载/更新 frpc 二进制（需要平台已缓存对应架构）
-- 拉取初始 `frpc.toml` 并安装 frpc systemd 服务
-- 安装 `/usr/local/bin/frp-agent.sh` 和 `frp-agent.service`
+- 下载/更新 frpc 二进制（需要平台已缓存对应系统/架构）
+- 拉取初始 `frpc.toml` 并安装 frpc 服务
+  - Linux：systemd 服务 `/etc/frp/frpc.toml`、`frpc.service`
+  - Windows：`%ProgramData%\frp-admin\` 下的 `frpc.toml`、`frpc.exe`，计划任务开机启动
+- 安装 Agent 常驻脚本（`/usr/local/bin/frp-agent.sh` / `%ProgramData%\frp-admin\frp-agent.ps1`）
 - Agent 每 30 秒拉取配置，ETag 变化时 `frpc verify` → 备份 → 重启 → 失败回滚，并回报状态
 
 说明：
 
-- 需要 Linux + systemd + curl，以 root 运行
+- 需要 Linux + systemd + curl，或 Windows + 管理员 PowerShell + 计划任务；Linux 以 root 运行
+- Windows 仅支持 `amd64` / `arm64`，脚本自动识别；`frpc.toml` 日志输出到控制台（`log.to = "console"`），兼容两个平台
 - Agent Token 长期有效，只在生成时显示；重新生成会使旧 Agent 失效
 - 停用 Agent 只停止自动下发，不会断开已运行的 frpc
 - 启用 Agent 后，隧道启停/删除、配额停用等变更会在约 30 秒内自动应用，不再需要用户手动 reload
@@ -261,6 +272,12 @@ curl -fsSL "https://admin.turtlewiki.com/api/install/frp-agent.sh?token=xxx" | s
 - 超限期间禁止手动启用隧道、禁止创建新隧道
 - 管理员提高配额，或进入下个月后，隧道自动恢复启用
 - 手动模式下停用只影响后续生成的配置，客户端重新拉取配置后才会真正断开
+
+### 默认带宽与登录会话
+
+- 「用户管理」中的「默认带宽限制」会作为该用户所有未单独设置带宽的隧道的默认值；隧道自身的带宽限制优先
+- 禁用用户、重置密码、删除用户会立即注销该用户所有已登录会话（Token 失效）
+- 用户自行修改密码（个人中心）后应重新登录；如发现旧会话仍可用请反馈
 
 ### frps 0.63.0
 
