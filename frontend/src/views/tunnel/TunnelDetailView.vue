@@ -782,6 +782,41 @@ onBeforeUnmount(() => {
   margin: 14px 0 0;
 }
 
+@media (max-width: 720px) {
+  .domain-add-row {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .domain-add-row .el-input {
+    flex: 1 1 180px;
+  }
+
+  .domain-item {
+    flex-direction: column;
+  }
+
+  .domain-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .info-row {
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .info-row > span:last-child,
+  .info-value {
+    text-align: right;
+    min-width: 0;
+  }
+
+  .range-buttons {
+    flex-wrap: wrap;
+  }
+}
+
 @media (max-width: 900px) {
   .detail-meta {
     grid-template-columns: repeat(2, minmax(0, 1fr));

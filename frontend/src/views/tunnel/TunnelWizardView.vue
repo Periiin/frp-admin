@@ -667,12 +667,39 @@ onMounted(async () => {
 
 @media (max-width: 720px) {
   .wizard-card {
-    padding: 20px;
+    padding: 16px;
+  }
+
+  .wizard-steps {
+    margin-bottom: 20px;
+  }
+
+  .wizard-steps .el-step__title {
+    font-size: 12px;
   }
 
   .type-grid,
   .field-grid {
     grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .type-card {
+    padding: 18px;
+  }
+
+  .wizard-actions {
+    margin-top: 22px;
+  }
+
+  .summary-row {
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .summary-row > span:last-child {
+    text-align: right;
+    word-break: break-all;
   }
 }
 </style>

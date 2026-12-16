@@ -31,7 +31,41 @@
         <span class="m3-label text-dim">共 {{ total }} 条</span>
       </div>
 
-      <el-table v-loading="loading" :data="events">
+      <div v-if="isMobile" v-loading="loading" class="mobile-list">
+        <div v-for="row in events" :key="row.id" class="mobile-item">
+          <div class="mobile-item-head">
+            <div class="mobile-item-title">{{ row.title }}</div>
+            <el-tag :type="levelTag(row.level)" effect="light" round size="small">
+              {{ alertLevelLabel(row.level) }}
+            </el-tag>
+          </div>
+          <div v-if="row.message" class="mobile-item-text">{{ row.message }}</div>
+          <div class="mobile-item-meta">
+            <span>{{ alertTypeLabel(row.type) }}</span>
+            <span v-if="row.targetType">
+              {{ targetLabel(row.targetType) }}<template v-if="row.targetId"> #{{ row.targetId }}</template>
+            </span>
+            <span>{{ formatTime(row.createdAt) }}</span>
+          </div>
+          <div class="mobile-item-foot">
+            <div class="mobile-item-meta">
+              <StatusChip :status="row.status" />
+              <span>通知：{{ notifyStatusLabel(row.notifyStatus) }}</span>
+            </div>
+            <el-button
+              v-if="row.status === 'OPEN'"
+              size="small"
+              type="primary"
+              plain
+              @click="resolve(row)"
+            >
+              处理
+            </el-button>
+          </div>
+        </div>
+      </div>
+
+      <el-table v-else v-loading="loading" :data="events">
         <el-table-column label="时间" width="150">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>
@@ -105,6 +139,7 @@ import { alertApi } from '@/api/alert'
 import type { AlertEvent } from '@/types'
 import { formatTime } from '@/utils/format'
 import { alertLevelLabel, alertTypeLabel, notifyStatusLabel, targetLabel } from '@/utils/labels'
+import { useDevice } from '@/utils/device'
 
 const events = ref<AlertEvent[]>([])
 const total = ref(0)
@@ -114,6 +149,7 @@ const size = 20
 const status = ref('')
 const type = ref('')
 const loading = ref(false)
+const { isMobile } = useDevice()
 
 async function load(targetPage = page.value) {
   page.value = targetPage

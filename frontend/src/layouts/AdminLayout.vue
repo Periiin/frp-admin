@@ -1,5 +1,5 @@
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'mobile-device': isMobile }">
     <div v-if="mobileOpen" class="nav-scrim" @click="mobileOpen = false"></div>
 
     <aside class="nav-drawer" :class="{ collapsed, 'mobile-open': mobileOpen }">
@@ -102,10 +102,12 @@ import {
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { useTheme } from '@/composables/useTheme'
+import { useDevice } from '@/utils/device'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const { isMobile } = useDevice()
 const { isDark, toggleTheme } = useTheme()
 
 const mainNav = [
@@ -138,7 +140,7 @@ function isActive(path: string) {
 }
 
 function toggleNav() {
-  if (window.innerWidth <= 900) {
+  if (isMobile.value || window.innerWidth <= 900) {
     mobileOpen.value = !mobileOpen.value
     return
   }

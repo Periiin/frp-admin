@@ -693,3 +693,354 @@ a {
     padding: 18px;
   }
 }
+
+/* ---------- mobile list cards ---------- */
+
+.mobile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mobile-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--m3-surface-container);
+}
+
+.mobile-item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mobile-item-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.mobile-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--m3-on-surface-variant);
+}
+
+.mobile-item-address {
+  word-break: break-all;
+}
+
+.mobile-item-text {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--m3-on-surface-variant);
+  word-break: break-word;
+}
+
+.mobile-item-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--m3-surface-container-high);
+}
+
+.mobile-item-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* ---------- device adaptation (User-Agent + responsive) ---------- */
+
+html.device-mobile body {
+  -webkit-text-size-adjust: 100%;
+}
+
+html.device-mobile .page-stack {
+  gap: 14px;
+}
+
+html.device-mobile .m3-card {
+  padding: 16px;
+  border-radius: 18px;
+}
+
+html.device-mobile .m3-headline {
+  font-size: 21px;
+  line-height: 28px;
+}
+
+html.device-mobile .m3-title {
+  font-size: 16px;
+  line-height: 22px;
+}
+
+html.device-mobile .m3-display {
+  font-size: 26px;
+  line-height: 32px;
+}
+
+html.device-mobile .page-header {
+  align-items: flex-start;
+  gap: 10px;
+}
+
+html.device-mobile .page-header .m3-headline {
+  font-size: 22px;
+  line-height: 28px;
+}
+
+html.device-mobile .page-header p {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+html.device-mobile .page-header-actions {
+  width: 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html.device-mobile .page-header-actions .el-button {
+  height: 36px;
+  padding: 0 14px;
+}
+
+html.device-mobile .page-header-actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+html.device-mobile .grid-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+html.device-mobile .grid-2 {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+html.device-mobile .form-grid {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 12px !important;
+}
+
+html.device-mobile .toolbar {
+  gap: 8px;
+}
+
+html.device-mobile .toolbar .spacer {
+  display: none;
+}
+
+html.device-mobile .toolbar > .el-input,
+html.device-mobile .toolbar > .el-select {
+  flex: 1 1 140px;
+  width: auto !important;
+  max-width: 100% !important;
+}
+
+html.device-mobile .table-toolbar,
+html.device-mobile .config-actions {
+  margin-bottom: 12px;
+}
+
+html.device-mobile .el-button {
+  height: 38px;
+  padding: 0 16px;
+}
+
+html.device-mobile .el-button--small {
+  height: 32px;
+  padding: 0 10px;
+}
+
+html.device-mobile .el-button.is-text {
+  padding: 0 8px;
+}
+
+html.device-mobile .el-input__inner,
+html.device-mobile .el-textarea__inner,
+html.device-mobile .el-select__placeholder,
+html.device-mobile .el-select__selected-item {
+  font-size: 16px;
+}
+
+html.device-mobile .el-dialog {
+  width: calc(100vw - 24px) !important;
+  max-width: 520px;
+  max-height: 92vh;
+  margin: 4vh auto 0 !important;
+  display: flex;
+  flex-direction: column;
+}
+
+html.device-mobile .el-dialog__header {
+  padding: 14px 16px 8px;
+}
+
+html.device-mobile .el-dialog__body {
+  overflow-y: auto;
+  padding: 8px 16px 12px;
+}
+
+html.device-mobile .el-dialog__footer {
+  padding: 8px 16px 12px;
+}
+
+html.device-mobile .el-message-box {
+  width: calc(100vw - 24px);
+  max-width: 400px;
+}
+
+html.device-mobile .el-message {
+  min-width: 0;
+  max-width: calc(100vw - 24px);
+  padding: 10px 14px;
+}
+
+html.device-mobile .el-notification {
+  width: calc(100vw - 24px);
+}
+
+html.device-mobile .el-table {
+  font-size: 13px;
+}
+
+html.device-mobile .el-table th.el-table__cell {
+  height: 42px;
+  font-size: 12px;
+}
+
+html.device-mobile .el-table td.el-table__cell {
+  height: 48px;
+  padding: 8px 0;
+}
+
+html.device-mobile .el-table .cell {
+  padding: 0 10px;
+}
+
+html.device-mobile .el-pagination {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+html.device-mobile .config-pre {
+  max-height: 60vh;
+  padding: 12px;
+  font-size: 12px;
+}
+
+html.device-mobile .top-app-bar {
+  height: 60px;
+  padding: 0 10px;
+}
+
+html.device-mobile .top-title {
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.device-mobile .nav-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(84vw, 300px);
+  max-width: 84vw;
+  transform: translateX(-100%);
+  box-shadow: var(--m3-elevation-3);
+  z-index: 45;
+}
+
+html.device-mobile .nav-drawer.mobile-open {
+  transform: translateX(0);
+}
+
+html.device-mobile .nav-drawer.collapsed {
+  width: min(84vw, 300px);
+}
+
+html.device-mobile .nav-drawer.collapsed .nav-label,
+html.device-mobile .nav-drawer.collapsed .brand-text,
+html.device-mobile .nav-drawer.collapsed .nav-section-label {
+  display: block;
+}
+
+html.device-mobile .nav-drawer.collapsed .nav-item {
+  justify-content: flex-start;
+  padding: 0 16px;
+}
+
+html.device-mobile .nav-drawer.collapsed .brand {
+  justify-content: flex-start;
+  padding: 8px 12px 20px;
+}
+
+html.device-mobile .nav-scrim {
+  display: block;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 40;
+}
+
+html.device-mobile .login-page {
+  padding: 16px;
+}
+
+html.device-mobile .login-card {
+  padding: 24px;
+  border-radius: 24px;
+}
+
+html.device-mobile .login-brand {
+  margin-bottom: 24px;
+}
+
+html.device-mobile .content {
+  padding: 4px 12px 28px;
+  padding-bottom: calc(28px + env(safe-area-inset-bottom));
+}
+
+html.device-mobile .card-head {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html.device-mobile .tab-toolbar {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+html.device-mobile .pager {
+  justify-content: center;
+}
+
+html.device-mobile .el-table .el-table__body-wrapper {
+  -webkit-overflow-scrolling: touch;
+}
+
+html.device-mobile .m3-card .el-tabs__header {
+  margin-bottom: 14px;
+}
+
+html.device-mobile .el-dropdown-menu__item {
+  padding: 10px 16px;
+}

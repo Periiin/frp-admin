@@ -126,18 +126,18 @@
       </div>
 
       <el-table v-loading="backupLoading" :data="backups">
-        <el-table-column label="文件名" min-width="230">
+        <el-table-column label="文件名" :min-width="isMobile ? 150 : 230">
           <template #default="{ row }">
-            <span class="mono">{{ row.name }}</span>
+            <span class="mono backup-name">{{ row.name }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="大小" width="110">
+        <el-table-column v-if="!isMobile" label="大小" width="110">
           <template #default="{ row }">{{ formatBytes(row.size) }}</template>
         </el-table-column>
-        <el-table-column label="创建时间" width="170">
+        <el-table-column v-if="!isMobile" label="创建时间" width="170">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="200">
+        <el-table-column label="操作" :width="isMobile ? 150 : 200">
           <template #default="{ row }">
             <el-button text size="small" :icon="Download" @click="downloadBackup(row)">下载</el-button>
             <el-button text size="small" type="warning" @click="restoreBackup(row)">恢复</el-button>
@@ -194,7 +194,7 @@
       </div>
 
       <el-table v-loading="binaryLoading" :data="binaries">
-        <el-table-column label="文件名" min-width="230">
+        <el-table-column label="文件名" :min-width="isMobile ? 140 : 230">
           <template #default="{ row }">
             <div class="binary-name mono">{{ row.filename }}</div>
             <div class="binary-tags">
@@ -202,15 +202,18 @@
               <el-tag v-if="row.os" effect="plain" round size="small">{{ row.os }}</el-tag>
               <el-tag v-if="row.arch" effect="plain" round size="small">{{ row.arch }}</el-tag>
             </div>
+            <div v-if="isMobile" class="m3-label text-dim binary-mobile-size">
+              {{ row.version }} · {{ formatBytes(row.size) }}
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="版本" width="100">
+        <el-table-column v-if="!isMobile" label="版本" width="100">
           <template #default="{ row }">{{ row.version || '—' }}</template>
         </el-table-column>
-        <el-table-column label="大小" width="100">
+        <el-table-column v-if="!isMobile" label="大小" width="100">
           <template #default="{ row }">{{ formatBytes(row.size) }}</template>
         </el-table-column>
-        <el-table-column label="SHA-256" min-width="210">
+        <el-table-column label="SHA-256" :min-width="isMobile ? 120 : 210">
           <template #default="{ row }">
             <div class="sha-cell">
               <span class="mono sha-text" :title="row.sha256">{{ row.sha256 }}</span>
@@ -218,10 +221,10 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="更新时间" width="170">
+        <el-table-column v-if="!isMobile" label="更新时间" width="170">
           <template #default="{ row }">{{ formatTime(row.updatedAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="80">
+        <el-table-column label="操作" :width="isMobile ? 64 : 80">
           <template #default="{ row }">
             <el-button text size="small" type="danger" @click="removeBinary(row)">删除</el-button>
           </template>
@@ -247,7 +250,9 @@ import EmptyState from '@/components/EmptyState.vue'
 import { backupApi, binaryApi, systemApi } from '@/api/ops'
 import type { BackupFile, FrpcBinaryInfo, SystemStatus } from '@/types'
 import { copyText, formatBytes, formatTime } from '@/utils/format'
+import { useDevice } from '@/utils/device'
 
+const { isMobile } = useDevice()
 const loading = ref(false)
 const status = ref<SystemStatus | null>(null)
 const renewSubmitting = ref(false)
@@ -616,6 +621,16 @@ onBeforeUnmount(clearCertPoll)
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 6px;
+}
+
+.binaries .binary-mobile-size,
+.binary-mobile-size {
+  margin-top: 6px;
+}
+
+.backup-name {
+  font-size: 12px;
+  word-break: break-all;
 }
 
 .sha-cell {

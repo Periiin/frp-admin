@@ -872,6 +872,16 @@ POST /api/nodes/1/apply
 4. **高级**：加密、压缩、带宽限制、备注
 5. **完成**：配置预览 + 一键安装命令 + 下载按钮
 
+### 7.2.1 移动端适配
+
+- 入口通过 `navigator.userAgent`（与请求 UA 一致）识别 `mobile / tablet / desktop`，在 `<html>` 写入 `device-*` class；支持 `?device=mobile|tablet|desktop` 调试覆盖
+- 手机端：
+  - 左侧导航改为抽屉，顶部栏紧凑
+  - 隧道、客户端、告警列表改为卡片；运维备份/二进制表格隐藏次要列
+  - 弹窗宽度限制为 `calc(100vw - 24px)` 并内部滚动；MessageBox/Message 自适应
+  - 表单两列折叠为单列；输入框字号 16px 防止 iOS 缩放；底部保留 safe-area
+- 平板/桌面端沿用原有响应式断点，不改变布局
+
 ### 7.3 工程结构
 
 ```

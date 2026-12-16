@@ -252,6 +252,18 @@ sudo chown frpadmin:frpadmin /opt/frp-admin/data/bin/frpc-0.63.0-amd64
 - **磁盘空间**：展示数据库所在磁盘容量、已用/可用与百分比；超过阈值触发 `DISK_USAGE` 告警
 - **frpc 二进制**：上传、查看 SHA-256、删除各系统/架构二进制
 
+### 移动端适配
+
+平台根据 User-Agent 识别设备类型（与请求头 UA 一致），在根元素标记 `device-mobile` / `device-tablet` / `device-desktop`，并配合响应式断点适配：
+
+- 手机端使用抽屉式导航、卡片式隧道/客户端/告警列表
+- 表格精简次要列，弹窗/确认框自适应屏幕宽度，输入框 16px 避免 iOS 聚焦放大
+- 表单网格、双栏布局自动折叠为单栏，适配底部安全区
+- 平板和桌面端保持原有布局与响应式规则
+- 调试时可在地址后追加 `?device=mobile`、`?device=tablet` 或 `?device=desktop` 强制切换首屏设备模式（刷新后恢复按 UA 判断）
+
+设备识别逻辑在 `frontend/src/utils/device.ts`，全局移动端样式在 `frontend/src/styles/m3.css`。
+
 ### 自动化测试
 
 ```bash

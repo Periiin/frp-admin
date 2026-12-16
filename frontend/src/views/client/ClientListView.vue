@@ -24,7 +24,35 @@
         <span class="m3-label text-dim">共 {{ clients.length }} 个客户端</span>
       </div>
 
-      <el-table v-loading="loading" :data="clients">
+      <div v-if="isMobile" v-loading="loading" class="mobile-list">
+        <div v-for="row in clients" :key="row.id" class="mobile-item">
+          <div class="mobile-item-head">
+            <div class="mobile-item-title">
+              {{ row.name }}
+              <span v-if="row.agentEnabled" class="agent-badge">Agent</span>
+            </div>
+            <StatusChip :status="row.status" />
+          </div>
+          <div class="mobile-item-meta">
+            <span>{{ row.nodeName || '未绑定节点' }}</span>
+            <span v-if="row.username">归属 {{ row.username }}</span>
+          </div>
+          <div class="mobile-item-meta">
+            <span>隧道 {{ row.tunnelCount }} 条 · 在线 {{ row.onlineTunnelCount }}</span>
+            <span>最近活跃 {{ relativeTime(row.lastSeenAt) }}</span>
+          </div>
+          <div class="mobile-item-foot">
+            <span class="m3-label text-dim">创建 {{ formatTime(row.createdAt) }}</span>
+            <div class="mobile-item-actions">
+              <el-button size="small" @click="router.push(`/clients/${row.id}`)">详情</el-button>
+              <el-button size="small" @click="openRename(row)">重命名</el-button>
+              <el-button size="small" type="danger" plain @click="remove(row)">删除</el-button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <el-table v-else v-loading="loading" :data="clients">
         <el-table-column label="客户端" min-width="200">
           <template #default="{ row }">
             <div class="client-name">{{ row.name }}</div>
@@ -124,8 +152,10 @@ import { clientApi } from '@/api/client'
 import { nodeApi } from '@/api/node'
 import type { FrpClient, NodeOption } from '@/types'
 import { formatTime, relativeTime } from '@/utils/format'
+import { useDevice } from '@/utils/device'
 
 const router = useRouter()
+const { isMobile } = useDevice()
 
 const clients = ref<FrpClient[]>([])
 const nodeOptions = ref<NodeOption[]>([])

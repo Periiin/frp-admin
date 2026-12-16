@@ -28,7 +28,42 @@
         <span class="m3-label text-dim">共 {{ tunnels.length }} 条</span>
       </div>
 
-      <el-table v-loading="loading" :data="tunnels">
+      <div v-if="isMobile" v-loading="loading" class="mobile-list">
+        <div v-for="row in tunnels" :key="row.id" class="mobile-item">
+          <div class="mobile-item-head">
+            <div class="mobile-item-title">{{ row.name }}</div>
+            <StatusChip :status="row.runtimeStatus" />
+          </div>
+          <div class="mobile-item-meta">
+            <span>{{ row.clientName || '—' }} · {{ row.type }}</span>
+            <span class="mono">{{ row.localIp }}:{{ row.localPort }}</span>
+          </div>
+          <div class="mobile-item-text mono mobile-item-address">
+            {{ row.accessAddress || '—' }}
+          </div>
+          <div class="mobile-item-foot">
+            <span
+              class="m3-label"
+              :class="row.autoDisabled === 1 ? 'quota-sub' : 'text-dim'"
+            >
+              {{ row.autoDisabled === 1 ? '配额停用' : (row.status === 'ENABLED' ? '已启用' : '已禁用') }}
+            </span>
+            <div class="mobile-item-actions">
+              <el-button size="small" @click="router.push(`/tunnels/${row.id}`)">详情</el-button>
+              <el-button
+                size="small"
+                :disabled="row.autoDisabled === 1"
+                @click="toggle(row)"
+              >
+                {{ row.status === 'ENABLED' ? '禁用' : '启用' }}
+              </el-button>
+              <el-button size="small" type="danger" plain @click="remove(row)">删除</el-button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <el-table v-else v-loading="loading" :data="tunnels">
         <el-table-column label="隧道" min-width="180">
           <template #default="{ row }">
             <div class="tunnel-name">{{ row.name }}</div>
@@ -101,8 +136,10 @@ import StatusChip from '@/components/StatusChip.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { tunnelApi } from '@/api/tunnel'
 import type { Tunnel } from '@/types'
+import { useDevice } from '@/utils/device'
 
 const router = useRouter()
+const { isMobile } = useDevice()
 
 const tunnels = ref<Tunnel[]>([])
 const loading = ref(false)
@@ -179,5 +216,11 @@ onMounted(load)
 
 .tooltip-wrap {
   display: inline-block;
+}
+
+.mobile-item-address {
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 12px;
+  word-break: break-all;
 }
 </style>
