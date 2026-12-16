@@ -97,6 +97,7 @@ import {
   Setting,
   SetUp,
   Sunny,
+  Tools,
   User
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
@@ -118,6 +119,7 @@ const adminNav = [
   { label: '用户管理', to: '/admin/users', icon: User },
   { label: '告警', to: '/admin/alerts', icon: Bell },
   { label: '审计日志', to: '/admin/audit', icon: Document },
+  { label: '系统运维', to: '/admin/ops', icon: Tools },
   { label: '系统设置', to: '/admin/settings', icon: Setting }
 ]
 

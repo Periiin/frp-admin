@@ -47,17 +47,28 @@ public class AgentController {
                 .body(content);
     }
 
+    @GetMapping("/frpc-bin/meta")
+    public ApiResult<FrpcBinaryService.BinaryMeta> binaryMeta(@RequestParam String arch,
+                                                              @RequestParam(defaultValue = "linux") String os,
+                                                              HttpServletRequest request) {
+        authenticate(request);
+        return ApiResult.ok(binaryService.meta(arch, os));
+    }
+
     @GetMapping("/frpc-bin")
     public ResponseEntity<Resource> binary(@RequestParam String arch,
                                            @RequestParam(defaultValue = "linux") String os,
                                            HttpServletRequest request) {
         authenticate(request);
         Path path = binaryService.resolve(arch, os);
+        String sha256 = binaryService.sha256(path);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .contentLength(path.toFile().length())
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"frpc\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + path.getFileName() + "\"")
+                .header("X-Checksum-Sha256", sha256)
                 .body(new FileSystemResource(path));
     }
 

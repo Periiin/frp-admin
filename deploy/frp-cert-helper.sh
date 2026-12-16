@@ -7,9 +7,11 @@
 # sudoers 需放行：frpadmin ALL=(root) NOPASSWD: /usr/local/bin/frp-cert-helper
 #
 # 子命令：
-#   issue  <domain>  用 HTTP-01 (webroot) 向 acme.sh 申请证书并写入 Nginx HTTPS 配置
-#   remove <domain>  删除 Nginx 配置、证书文件与 acme.sh 记录
-#   status <domain>  输出 CERT_EXISTS / CERT_EXPIRES_AT / CONF_EXISTS
+#   issue  <domain> [upstream] 用 HTTP-01 (webroot) 向 acme.sh 申请证书并写入 Nginx HTTPS 配置
+#   remove <domain>            删除 Nginx 配置、证书文件与 acme.sh 记录
+#   status <domain>            输出 CERT_EXISTS / CERT_EXPIRES_AT / CONF_EXISTS
+#   system-status              输出系统证书（admin + 泛域名）是否存在/到期时间/SAN
+#   system-renew               执行系统证书续期并安装到 SYSTEM_CERT_FILE
 
 set -euo pipefail
 
@@ -32,6 +34,11 @@ NGINX_RELOAD_CMD="${NGINX_RELOAD_CMD:-$NGINX_BIN -s reload}"
 FRPS_VHOST="${FRPS_VHOST:-127.0.0.1:8081}"
 PROXY_UPSTREAM="$FRPS_VHOST"
 CONF_PREFIX="${CONF_PREFIX:-frp-domain-}"
+SYSTEM_CERT_NAME="${SYSTEM_CERT_NAME:-admin.turtlewiki.com}"
+SYSTEM_CERT_FILE="${SYSTEM_CERT_FILE:-/etc/nginx/certs/turtlewiki.com.pem}"
+SYSTEM_CERT_KEY_FILE="${SYSTEM_CERT_KEY_FILE:-/etc/nginx/certs/turtlewiki.com.key}"
+SYSTEM_RENEW_CMD="${SYSTEM_RENEW_CMD:-$ACME_SH --renew -d $SYSTEM_CERT_NAME --force}"
+SYSTEM_INSTALL_CERT="${SYSTEM_INSTALL_CERT:-1}"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 log() { echo "==> $*"; }
@@ -42,18 +49,18 @@ ACTION="${1:-}"
 DOMAIN="${2:-}"
 UPSTREAM_ARG="${3:-}"
 case "$ACTION" in
-  issue|remove|status) ;;
-  *) die "用法: $0 {issue|remove|status} <domain>" ;;
+  issue|remove|status)
+    DOMAIN="$(printf '%s' "$DOMAIN" | tr '[:upper:]' '[:lower:]')"
+    [ -n "$DOMAIN" ] && [ "${#DOMAIN}" -le 253 ] || die "域名不合法"
+    [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$ ]] || die "域名不合法"
+    [[ "$DOMAIN" == *".."* ]] && die "域名不合法"
+    CONF="$NGINX_VHOST_DIR/${CONF_PREFIX}${DOMAIN}.conf"
+    CERT="$NGINX_CERT_DIR/${DOMAIN}.pem"
+    KEY="$NGINX_CERT_DIR/${DOMAIN}.key"
+    ;;
+  system-status|system-renew) ;;
+  *) die "用法: $0 {issue|remove|status|system-status|system-renew} <domain>" ;;
 esac
-
-DOMAIN="$(printf '%s' "$DOMAIN" | tr '[:upper:]' '[:lower:]')"
-[ -n "$DOMAIN" ] && [ "${#DOMAIN}" -le 253 ] || die "域名不合法"
-[[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$ ]] || die "域名不合法"
-[[ "$DOMAIN" == *".."* ]] && die "域名不合法"
-
-CONF="$NGINX_VHOST_DIR/${CONF_PREFIX}${DOMAIN}.conf"
-CERT="$NGINX_CERT_DIR/${DOMAIN}.pem"
-KEY="$NGINX_CERT_DIR/${DOMAIN}.key"
 
 write_http_conf() {
   cat > "$CONF" <<EOF
@@ -133,7 +140,7 @@ print_status() {
     end_date="$(openssl x509 -in "$CERT" -noout -enddate 2>/dev/null | cut -d= -f2- || true)"
     if [ -n "$end_date" ]; then
       end_epoch="$(date -d "$end_date" +%s 2>/dev/null || true)"
-      [ -n "$end_epoch" ] && echo "CERT_EXPIRES_AT=$end_epoch"
+      [ -n "$end_epoch" ] && echo "CERT_EXPIRES_AT=$((end_epoch * 1000))"
     fi
   else
     echo "CERT_EXISTS=0"
@@ -255,8 +262,54 @@ cmd_remove() {
   print_status
 }
 
+print_system_status() {
+  echo "SYSTEM_CERT_FILE=$SYSTEM_CERT_FILE"
+  if [ -f "$SYSTEM_CERT_FILE" ]; then
+    echo "SYSTEM_CERT_EXISTS=1"
+    local end_date end_epoch subject issuer domains
+    end_date="$(openssl x509 -in "$SYSTEM_CERT_FILE" -noout -enddate 2>/dev/null | cut -d= -f2- || true)"
+    if [ -n "$end_date" ]; then
+      end_epoch="$(date -d "$end_date" +%s 2>/dev/null || true)"
+      [ -n "$end_epoch" ] && echo "SYSTEM_CERT_EXPIRES_AT=$((end_epoch * 1000))"
+    fi
+    subject="$(openssl x509 -in "$SYSTEM_CERT_FILE" -noout -subject -nameopt RFC2253 2>/dev/null | sed 's/^subject=//' || true)"
+    issuer="$(openssl x509 -in "$SYSTEM_CERT_FILE" -noout -issuer -nameopt RFC2253 2>/dev/null | sed 's/^issuer=//' || true)"
+    domains="$(openssl x509 -in "$SYSTEM_CERT_FILE" -noout -ext subjectAltName 2>/dev/null | tail -n +2 | tr ',' '\n' | sed 's/^[[:space:]]*//; s/^DNS://' | paste -sd, - || true)"
+    [ -n "$subject" ] && echo "SYSTEM_CERT_SUBJECT=$subject"
+    [ -n "$issuer" ] && echo "SYSTEM_CERT_ISSUER=$issuer"
+    [ -n "$domains" ] && echo "SYSTEM_CERT_DOMAINS=$domains"
+  else
+    echo "SYSTEM_CERT_EXISTS=0"
+  fi
+}
+
+cmd_system_renew() {
+  [ -n "$SYSTEM_CERT_NAME" ] || die "未配置 SYSTEM_CERT_NAME"
+  [ -n "$SYSTEM_CERT_FILE" ] || die "未配置 SYSTEM_CERT_FILE"
+  log "续期系统证书: $SYSTEM_CERT_NAME"
+  if ! bash -c "$SYSTEM_RENEW_CMD"; then
+    die "系统证书续期命令失败: $SYSTEM_RENEW_CMD"
+  fi
+  if [ "$SYSTEM_INSTALL_CERT" = "1" ]; then
+    [ -x "$ACME_SH" ] || die "acme.sh 不存在或不可执行: $ACME_SH"
+    if ! "$ACME_SH" --install-cert -d "$SYSTEM_CERT_NAME" \
+      --key-file "$SYSTEM_CERT_KEY_FILE" \
+      --fullchain-file "$SYSTEM_CERT_FILE" \
+      --reloadcmd "$NGINX_RELOAD_CMD"; then
+      die "acme.sh 安装系统证书失败"
+    fi
+  fi
+  if [ ! -f "$SYSTEM_CERT_FILE" ]; then
+    die "系统证书文件不存在: $SYSTEM_CERT_FILE"
+  fi
+  log "系统证书续期完成"
+  print_system_status
+}
+
 case "$ACTION" in
   issue) cmd_issue ;;
   remove) cmd_remove ;;
   status) print_status ;;
+  system-status) print_system_status ;;
+  system-renew) cmd_system_renew ;;
 esac

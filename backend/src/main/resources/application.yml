@@ -18,6 +18,10 @@ spring:
       schema-locations: classpath:schema.sql
   jackson:
     default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-file-size: 64MB
+      max-request-size: 64MB
 
 mybatis-plus:
   configuration:
@@ -62,6 +66,17 @@ app:
     cert-enabled: ${DOMAIN_CERT_ENABLED:false}
     cert-helper: ${DOMAIN_CERT_HELPER:sudo /usr/local/bin/frp-cert-helper}
     dns-resolver-url: ${DOMAIN_DNS_RESOLVER_URL:https://dns.alidns.com/resolve}
+  backup:
+    # 每日 SQLite 自动备份
+    enabled: ${BACKUP_ENABLED:true}
+    # 留空使用数据库同级的 backup 目录
+    dir: ${BACKUP_DIR:}
+    retention-days: ${BACKUP_RETENTION_DAYS:14}
+    cron: ${BACKUP_CRON:0 0 3 * * *}
+  monitor:
+    agent-offline-seconds: ${AGENT_OFFLINE_SECONDS:180}
+    disk-warn-percent: ${DISK_WARN_PERCENT:85}
+    disk-resolve-percent: ${DISK_RESOLVE_PERCENT:80}
 
 logging:
   level:

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.turtlewiki.frpadmin.alert.AlertService;
 import com.turtlewiki.frpadmin.common.BizException;
 import com.turtlewiki.frpadmin.config.AppProperties;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,7 @@ public class DomainCertService {
     private final AppProperties properties;
     private final CustomDomainMapper domainMapper;
     private final ObjectMapper objectMapper;
+    private final AlertService alertService;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .build();
@@ -113,10 +115,15 @@ public class DomainCertService {
             String output = runHelper("issue", domain.getDomain(), upstream).output();
             Long expiresAt = parseExpires(output);
             updateCert(domainId, "ISSUED", expiresAt, null);
+            alertService.resolve("CERT_ISSUE_FAILED", "CUSTOM_DOMAIN", domainId);
+            evaluateExpiryAlert(domainId, domain.getDomain(), expiresAt);
             log.info("custom domain certificate issued: {}", domain.getDomain());
         } catch (Exception e) {
             String message = truncate(e.getMessage(), 500);
             updateCert(domainId, "FAILED", null, message);
+            alertService.raise("CERT_ISSUE_FAILED", "WARNING", "CUSTOM_DOMAIN", domainId,
+                    "域名证书签发失败: " + domain.getDomain(),
+                    message, "cert-issue-failed-" + domainId);
             log.warn("custom domain certificate issue failed: domain={}, error={}",
                     domain.getDomain(), message);
         }
@@ -138,7 +145,11 @@ public class DomainCertService {
             return null;
         }
         Matcher matcher = EXPIRES_PATTERN.matcher(output);
-        return matcher.find() ? Long.parseLong(matcher.group(1)) : null;
+        return matcher.find() ? toEpochMillis(Long.parseLong(matcher.group(1))) : null;
+    }
+
+    public static long toEpochMillis(long value) {
+        return value > 0 && value < 10_000_000_000L ? value * 1000L : value;
     }
 
     public boolean certificateExists(String output) {
@@ -175,19 +186,32 @@ public class DomainCertService {
                 if ("ISSUED".equals(domain.getCertStatus())) {
                     if (!exists) {
                         updateCert(domain.getId(), "FAILED", null, "证书文件不存在，请重新签发");
-                    } else if (expiresAt != null && !expiresAt.equals(domain.getCertExpiresAt())) {
-                        domainMapper.update(null, new LambdaUpdateWrapper<CustomDomain>()
-                                .eq(CustomDomain::getId, domain.getId())
-                                .set(CustomDomain::getCertExpiresAt, expiresAt)
-                                .set(CustomDomain::getCertError, null)
-                                .set(CustomDomain::getUpdatedAt, now));
+                        alertService.raise("CERT_EXPIRY", "CRITICAL", "CUSTOM_DOMAIN", domain.getId(),
+                                "自定义域名证书文件丢失: " + domain.getDomain(),
+                                "证书文件不存在，请重新签发证书。",
+                                "cert-expiry-domain-" + domain.getId());
+                    } else {
+                        if (expiresAt != null && !expiresAt.equals(domain.getCertExpiresAt())) {
+                            domainMapper.update(null, new LambdaUpdateWrapper<CustomDomain>()
+                                    .eq(CustomDomain::getId, domain.getId())
+                                    .set(CustomDomain::getCertExpiresAt, expiresAt)
+                                    .set(CustomDomain::getCertError, null)
+                                    .set(CustomDomain::getUpdatedAt, now));
+                        }
+                        evaluateExpiryAlert(domain.getId(), domain.getDomain(),
+                                expiresAt != null ? expiresAt : domain.getCertExpiresAt());
                     }
                 } else if ("PENDING".equals(domain.getCertStatus())) {
                     if (exists) {
                         updateCert(domain.getId(), "ISSUED", expiresAt, null);
+                        alertService.resolve("CERT_ISSUE_FAILED", "CUSTOM_DOMAIN", domain.getId());
+                        evaluateExpiryAlert(domain.getId(), domain.getDomain(), expiresAt);
                     } else if (domain.getUpdatedAt() != null
                             && now - domain.getUpdatedAt() > PENDING_TIMEOUT_MS) {
                         updateCert(domain.getId(), "FAILED", null, "签发超时，请重试");
+                        alertService.raise("CERT_ISSUE_FAILED", "WARNING", "CUSTOM_DOMAIN", domain.getId(),
+                                "域名证书签发超时: " + domain.getDomain(),
+                                "签发超时，请重新申请证书。", "cert-issue-failed-" + domain.getId());
                     }
                 }
             } catch (Exception e) {
@@ -197,7 +221,35 @@ public class DomainCertService {
         }
     }
 
-    private HelperResult runHelper(String... args) {
+    public void clearDomainAlerts(Long domainId) {
+        alertService.resolve("CERT_EXPIRY", "CUSTOM_DOMAIN", domainId);
+        alertService.resolve("CERT_ISSUE_FAILED", "CUSTOM_DOMAIN", domainId);
+    }
+
+    private void evaluateExpiryAlert(Long domainId, String domain, Long expiresAt) {
+        if (expiresAt == null) {
+            return;
+        }
+        long remaining = expiresAt - System.currentTimeMillis();
+        long daysLeft = remaining <= 0
+                ? Math.floorDiv(remaining, 86_400_000L)
+                : (remaining + 86_399_999L) / 86_400_000L;
+        if (remaining <= 0) {
+            alertService.raise("CERT_EXPIRY", "CRITICAL", "CUSTOM_DOMAIN", domainId,
+                    "自定义域名证书已过期: " + domain,
+                    "证书已过期，请立即重新签发。",
+                    "cert-expiry-domain-" + domainId);
+        } else if (daysLeft <= 30) {
+            alertService.raise("CERT_EXPIRY", "WARNING", "CUSTOM_DOMAIN", domainId,
+                    "自定义域名证书即将到期: " + domain,
+                    "证书将在 " + daysLeft + " 天后到期。",
+                    "cert-expiry-domain-" + domainId);
+        } else {
+            alertService.resolve("CERT_EXPIRY", "CUSTOM_DOMAIN", domainId);
+        }
+    }
+
+    public HelperResult runHelper(String... args) {
         String helper = properties.getDomain().getCertHelper();
         List<String> command = new ArrayList<>();
         if (StringUtils.hasText(helper)) {

@@ -11,6 +11,7 @@
 - **M1 已完成**：工程骨架、登录、用户管理、节点管理、端口池、frps 配置应用与回滚、审计日志、仪表盘
 - **M2 已完成**：客户端 CRUD、TCP/HTTP 隧道、端口/子域名自动分配、frpc 配置生成、一键安装命令、客户端/隧道运行状态轮询
 - **M3 已完成**：流量采样、日汇总、趋势图、告警（节点/隧道/流量 + Webhook/钉钉/企微/邮件）、流量配额超限自动停用、Agent 自动下发（Linux systemd / Windows 计划任务）、用户默认带宽继承、禁用/重置密码/删除用户强制下线、自定义域名（TXT 验证 + HTTPS 证书自动签发/续期）、多节点管理（每节点独立隧道/端口池/流量；仅一个本机节点自动下发 frps 配置，其余节点手动部署）
+- **运维增强已完成**：系统证书状态/异步续期、SQLite 每日自动备份/保留/下载/恢复、Agent 离线与磁盘/证书/备份告警、frpc 二进制上传管理与 SHA-256 校验、后端核心集成测试
 
 ## 目录结构
 
@@ -93,6 +94,13 @@ Nginx 从 `/opt/frp-admin/dist` 托管前端，`/api/` 反代到 `127.0.0.1:8080
 | `DOMAIN_CERT_ENABLED` | `false` | 是否启用自定义域名证书自动化（需要 root helper） |
 | `DOMAIN_CERT_HELPER` | `sudo /usr/local/bin/frp-cert-helper` | 证书辅助脚本命令 |
 | `DOMAIN_DNS_RESOLVER_URL` | `https://dns.alidns.com/resolve` | 自定义域名 TXT 验证使用的 DoH JSON 接口 |
+| `BACKUP_ENABLED` | `true` | 是否启用每日 SQLite 自动备份 |
+| `BACKUP_DIR` | 空 | 备份目录；留空使用数据库文件同级的 `backup` 子目录 |
+| `BACKUP_RETENTION_DAYS` | `14` | 备份保留天数，`0` 表示不自动清理 |
+| `BACKUP_CRON` | `0 0 3 * * *` | 自动备份 cron（Spring 6 段：秒 分 时 日 月 周） |
+| `AGENT_OFFLINE_SECONDS` | `180` | Agent 超过该秒数未上报触发离线告警 |
+| `DISK_WARN_PERCENT` | `85` | 磁盘使用率告警阈值 |
+| `DISK_RESOLVE_PERCENT` | `80` | 磁盘使用率低于该值时自动关闭告警 |
 
 生成密钥：
 
@@ -182,6 +190,7 @@ sudo nginx -t && sudo systemctl reload nginx
 - `admin.turtlewiki.com` 反代到 `127.0.0.1:8080`（如改 `SERVER_PORT`，同步修改这里的 `proxy_pass`）
 - `*.frp.turtlewiki.com` 终止 TLS 后反代到 `127.0.0.1:8081`，由 frps 按 Host 路由
 - 保留 WebSocket Upgrade 头
+- `/api/` 的 `client_max_body_size` 设为 `64m`，否则上传 frpc 二进制（约 15MB）会被 Nginx 拒绝
 - `frps` 的 vhost 8081 不要加入安全组/放行规则；不要设置 `proxyBindAddr = "127.0.0.1"`，否则 TCP 远程端口也会只绑本机
 
 ### 允许平台重启 frps
@@ -199,9 +208,15 @@ FRP_APPLY_ENABLED=true
 FRPS_RESTART_CMD=sudo /usr/bin/systemctl restart frps
 ```
 
-### frpc 二进制缓存
+### frpc 二进制管理
 
-一键安装命令会从平台下载 frpc 二进制。管理员需要把对应架构的文件放到 `FRPC_BIN_DIR`，命名规则：
+推荐在「系统运维 → frpc 二进制」上传：选择系统（Linux / Windows）、架构（amd64 / arm64 / arm）与版本（留空使用「系统设置 → frpc 版本」），上传后平台会：
+
+- 校验 Linux ELF / Windows PE（MZ）文件头，拒绝错误文件，单文件最大 64MB
+- 保存到 `FRPC_BIN_DIR` 并按规范命名，自动计算 SHA-256
+- 提供上传、列表、删除与校验值复制；Agent 下载接口返回 `X-Checksum-Sha256`，一键安装脚本会先拉取元数据并校验哈希
+
+传统手工放置文件仍然兼容，命名规则：
 
 ```
 /opt/frp-admin/data/bin/frpc-0.63.0-amd64
@@ -220,17 +235,39 @@ sudo chmod 755 /opt/frp-admin/data/bin/frpc-0.63.0-amd64
 sudo chown frpadmin:frpadmin /opt/frp-admin/data/bin/frpc-0.63.0-amd64
 ```
 
-Windows 客户端需要从 release 压缩包 `frp_0.63.0_windows_amd64.zip` 中取 `frpc.exe`，重命名为 `frpc-0.63.0-windows-amd64.exe` 后放到同一目录（无需 chmod）。
-
 安装 token 默认 10 分钟有效、最多使用 5 次；在客户端详情页生成命令即可。
+
+### 系统运维
+
+管理员菜单「系统运维」提供：
+
+- **系统证书**：显示 `admin.turtlewiki.com` + `*.frp.turtlewiki.com` 证书状态、到期时间、剩余天数、Subject/Issuer/SAN；支持「立即续期」
+  - 需要 `DOMAIN_CERT_ENABLED=true` 并已部署证书辅助脚本
+  - 默认执行 `acme.sh --renew -d admin.turtlewiki.com --force`，随后执行 `acme.sh --install-cert` 复制到 `/etc/nginx/certs/turtlewiki.com.pem/.key` 并 reload Nginx
+  - 如 DNS-01 续期需要华为云凭据，在仅 root 可读的 `/etc/default/frp-cert-helper` 中导出 `HUAWEICLOUD_Username`、`HUAWEICLOUD_Password`、`HUAWEICLOUD_DomainName`、`HUAWEICLOUD_Region`；或者设置 `SYSTEM_RENEW_CMD` 指向自定义续期脚本，并设置 `SYSTEM_INSTALL_CERT=0` 跳过再次安装
+- **数据库备份**：SQLite 在线备份，可立即备份、下载、删除和输入 `RESTORE` 确认恢复
+  - 默认每日 03:00 自动备份，目录为 `BACKUP_DIR`（留空为数据库文件同级 `backup` 子目录），保留 `BACKUP_RETENTION_DAYS` 天
+  - 备份写入前会做 `PRAGMA integrity_check`，文件权限 0600
+  - 恢复前同样校验备份完整性，恢复后校验运行库；恢复会覆盖当前数据库，建议先下载一份当前备份
+- **磁盘空间**：展示数据库所在磁盘容量、已用/可用与百分比；超过阈值触发 `DISK_USAGE` 告警
+- **frpc 二进制**：上传、查看 SHA-256、删除各系统/架构二进制
+
+### 自动化测试
+
+```bash
+cd backend
+mvn test
+```
+
+集成测试覆盖登录与会话强制下线、隧道创建与带宽继承、frpc 配置生成、Agent 安装脚本、二进制上传/校验/下载、自定义域名 TXT 验证与异步证书签发、系统证书告警/续期、Agent 离线告警、SQLite 备份下载与恢复。
 
 ### 告警通知
 
 在「系统设置 → 告警通知」中配置：
 
-- 启用后，节点离线、隧道断开、单隧道今日流量超过阈值会生成告警事件
+- 启用后，节点离线、隧道断开、单隧道今日流量超过阈值、Agent 离线、证书到期/签发或续期失败、磁盘空间不足、备份失败/过期会生成告警事件
 - 同一目标同类告警在未处理前不会重复发送；流量超限每天每隧道一次
-- 节点/隧道恢复在线时自动关闭告警并发送恢复通知
+- 节点/隧道恢复在线、Agent 恢复上报、证书恢复或续期成功、磁盘回落到阈值以下、备份成功后自动关闭对应告警
 - Webhook 支持通用 JSON、钉钉机器人、企业微信机器人；钉钉可填签名密钥
 - 邮件支持 SMTP，密码/授权码使用 `APP_SECRET_KEY` 加密存储
 - 保存后点「发送测试通知」即可验证渠道
@@ -341,12 +378,16 @@ sudo visudo -c
 
 ### 备份
 
+平台默认每日 03:00 自动备份到 `BACKUP_DIR`（留空为数据库文件同级 `backup` 目录），保留 `BACKUP_RETENTION_DAYS` 天；也可在管理员「系统运维」页面手动备份、下载、删除或恢复。恢复会覆盖当前数据库，恢复后请刷新页面。
+
+如需手工命令行备份：
+
 ```bash
 sqlite3 /opt/frp-admin/data/frp-admin.db \
   ".backup '/opt/frp-admin/backup/db-$(date +%F).db'"
 ```
 
-建议保留 7 天。
+建议保留 14 天。
 
 ## 安全清单
 
@@ -357,6 +398,8 @@ sqlite3 /opt/frp-admin/data/frp-admin.db \
 - [ ] UFW/安全组放行 `10000-19999`，否则 TCP 隧道外网不可达
 - [ ] 敏感端口策略保持默认或按需收紧
 - [ ] `/usr/local/bin/frp-cert-helper` 仅 root 可写，sudoers 仅放行该脚本
+- [ ] `/etc/default/frp-cert-helper` 含 DNS API 凭据时权限 600
+- [ ] 备份目录属主 `frpadmin`，备份文件权限 600；定期验证恢复流程
 - [ ] Nginx 开启 HSTS、限制 TLS 版本
 - [ ] 定期检查审计日志
 - [ ] 数据库与备份文件权限 600
@@ -368,3 +411,5 @@ sqlite3 /opt/frp-admin/data/frp-admin.db \
 - 平台只支持一个节点开启自动配置下发（写入本机配置并重启本机 frps）；其他节点为手动配置模式，平台不负责写入/重启远端 frps
 - 应用 frps 配置会重启对应节点 frps，该节点隧道短暂断开并自动重连
 - 自定义域名仅支持 HTTP 隧道；证书签发依赖 HTTP-01（A 记录指向本服务器、80 端口公网可达）
+- 系统证书续期依赖 `/root/.acme.sh` 已保存的 DNS-01 配置或自定义 `SYSTEM_RENEW_CMD`；续期失败会触发告警但不会自动回滚 Nginx 证书文件
+- 数据库恢复为在线覆盖，恢复后以备份中的用户、密码和配置为准，当前页面需要刷新

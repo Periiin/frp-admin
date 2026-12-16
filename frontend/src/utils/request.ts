@@ -62,6 +62,10 @@ export async function del<T>(url: string): Promise<T> {
   return (await instance.delete(url)) as unknown as T
 }
 
+export async function upload<T>(url: string, form: FormData): Promise<T> {
+  return (await instance.post(url, form)) as unknown as T
+}
+
 export async function download(
   url: string,
   filename: string,

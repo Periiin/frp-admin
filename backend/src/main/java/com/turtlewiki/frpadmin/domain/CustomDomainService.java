@@ -168,6 +168,7 @@ public class CustomDomainService {
             certService.removeSync(customDomain);
         }
         domainMapper.deleteById(id);
+        certService.clearDomainAlerts(id);
         auditService.log("DOMAIN_DELETE", "CUSTOM_DOMAIN", id,
                 Map.of("domain", customDomain.getDomain(), "tunnelId", customDomain.getTunnelId()));
     }
@@ -186,6 +187,7 @@ public class CustomDomainService {
                     && !"NONE".equals(customDomain.getCertStatus())) {
                 certService.removeSync(customDomain);
             }
+            certService.clearDomainAlerts(customDomain.getId());
         }
         if (!domains.isEmpty()) {
             domainMapper.delete(new LambdaQueryWrapper<CustomDomain>()

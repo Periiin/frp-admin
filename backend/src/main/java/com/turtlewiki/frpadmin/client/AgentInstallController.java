@@ -69,8 +69,23 @@ public class AgentInstallController {
 
                 echo "==> 下载 frpc"
                 if ! curl -fsSL -H "Authorization: Bearer $TOKEN" \
-                  "$BASE/api/agent/frpc-bin?arch=$ARCH" -o "$TMP/frpc"; then
+                  "$BASE/api/agent/frpc-bin/meta?arch=$ARCH&os=linux" -o "$TMP/frpc.meta"; then
+                  echo "获取 frpc 校验信息失败，请确认平台已缓存对应架构的 frpc 二进制" >&2
+                  exit 1
+                fi
+                EXPECTED_SHA="$(sed -n 's/.*"sha256"[[:space:]]*:[[:space:]]*"\\([0-9a-fA-F]*\\)".*/\\1/p' "$TMP/frpc.meta" | head -n1)"
+                if [ -z "$EXPECTED_SHA" ]; then
+                  echo "平台未返回 frpc SHA-256 校验值" >&2
+                  exit 1
+                fi
+                if ! curl -fsSL -H "Authorization: Bearer $TOKEN" \
+                  "$BASE/api/agent/frpc-bin?arch=$ARCH&os=linux" -o "$TMP/frpc"; then
                   echo "下载 frpc 失败，请确认平台已缓存对应架构的 frpc 二进制" >&2
+                  exit 1
+                fi
+                ACTUAL_SHA="$(sha256sum "$TMP/frpc" | awk '{print $1}')"
+                if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+                  echo "frpc 二进制校验失败：SHA-256 不匹配" >&2
                   exit 1
                 fi
 
@@ -236,9 +251,20 @@ public class AgentInstallController {
                 Write-Host "==> 下载 frpc (windows/$arch)"
                 $headers = @{ Authorization = "Bearer $Token" }
                 try {
+                    $binMeta = Invoke-RestMethod -Uri "$Base/api/agent/frpc-bin/meta?arch=$arch&os=windows" -Headers $headers -TimeoutSec 30
+                } catch {
+                    throw "获取 frpc 校验信息失败，请确认平台已缓存 windows/$arch 版 frpc: $($_.Exception.Message)"
+                }
+                if (-not $binMeta.sha256) { throw "平台未返回 frpc SHA-256 校验值" }
+                try {
                     Invoke-WebRequest -UseBasicParsing -Uri "$Base/api/agent/frpc-bin?arch=$arch&os=windows" -Headers $headers -OutFile $frpcPath -TimeoutSec 60
                 } catch {
                     throw "下载 frpc 失败，请确认平台已缓存对应架构的 windows frpc 二进制: $($_.Exception.Message)"
+                }
+                $actualHash = (Get-FileHash -Path $frpcPath -Algorithm SHA256).Hash.ToLowerInvariant()
+                if ($actualHash -ne ([string]$binMeta.sha256).ToLowerInvariant()) {
+                    Remove-Item -Path $frpcPath -Force -ErrorAction SilentlyContinue
+                    throw "frpc 二进制校验失败：SHA-256 不匹配"
                 }
 
                 Write-Host "==> 拉取初始配置"

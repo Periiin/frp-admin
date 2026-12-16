@@ -555,6 +555,27 @@ Token 规则：绑定单个客户端、TTL 10 分钟、最多使用 5 次、仅 
 - HTTP 子域名入口：每个节点使用自己的 `subdomainHost`，DNS 与 Nginx 需按节点分别指向对应服务器
 - 自定义域名：平台本机 Nginx 反代到隧道所属节点的 `vhostHttpPort`（本机 `127.0.0.1`，远端 `serverAddr`）
 
+### 5.11 系统运维
+
+- **系统证书**：辅助脚本新增 `system-status` / `system-renew` 子命令
+  - `system-status` 输出证书文件是否存在、到期时间（epoch 毫秒）、Subject/Issuer、SAN
+  - `system-renew` 执行 `SYSTEM_RENEW_CMD`（默认 `acme.sh --renew -d admin.turtlewiki.com --force`），再执行 `acme.sh --install-cert` 写到 `SYSTEM_CERT_FILE` / `SYSTEM_CERT_KEY_FILE` 并 reload Nginx；`SYSTEM_INSTALL_CERT=0` 可跳过再次安装
+  - 平台异步执行续期并缓存状态；`DOMAIN_CERT_ENABLED=true` 时每小时检查一次，到期/缺失/状态检查失败触发 `CERT_EXPIRY` 告警
+- **SQLite 备份**：使用 `sqlite-jdbc` 原生在线 backup/restore API
+  - 每日 03:00（`BACKUP_CRON`）自动备份；文件名 `frp-admin-yyyyMMdd-HHmmss-SSS.db`，权限 0600
+  - 写入后对备份执行 `PRAGMA integrity_check`；保留 `BACKUP_RETENTION_DAYS` 天
+  - 恢复前校验备份完整性，使用在线 restore 覆盖运行库并复核 `integrity_check`
+  - 失败触发 `BACKUP_FAILED` CRITICAL，成功自动关闭；超过 36 小时无备份触发 `BACKUP_STALE`
+- **系统监控**：
+  - 每 60 秒检查启用 Agent 的客户端，`last_seen_at`（未上报过用 `updated_at`）超过 `AGENT_OFFLINE_SECONDS` 触发 `AGENT_OFFLINE`
+  - 每 5 分钟采样数据库所在磁盘，使用率达到 `DISK_WARN_PERCENT` 触发 `DISK_USAGE`，低于 `DISK_RESOLVE_PERCENT` 自动关闭
+  - 自定义域名证书 30 天内到期/已过期/丢失触发 `CERT_EXPIRY`；签发失败触发 `CERT_ISSUE_FAILED`；清除域名时同步关闭
+- **frpc 二进制管理**：
+  - 上传接口校验 ELF/PE 魔数（≤64MB），按 `frpc-<version>-<arch>`（Windows 增加 `-windows-<arch>.exe`）保存到 `FRPC_BIN_DIR`
+  - 列表扫描目录并计算/缓存 SHA-256；`/api/agent/frpc-bin/meta` 返回文件名、大小与 SHA-256
+  - 二进制下载响应带 `X-Checksum-Sha256`；Linux/Windows 安装脚本先拉取元数据，下载后校验 SHA-256 再安装
+- **自动化测试**：`backend/src/test` 下 Spring Boot + MockMvc 集成测试，内嵌 mock DoH 与 fake helper，覆盖核心管理链路
+
 ---
 
 ## 6. API 设计
@@ -688,6 +709,21 @@ Token 规则：绑定单个客户端、TTL 10 分钟、最多使用 5 次、仅 
 | GET | `/api/alert-settings` | 通知渠道配置 |
 | PUT | `/api/alert-settings` | 修改通知配置 |
 | POST | `/api/alert-settings/test` | 发送测试通知 |
+
+**系统运维（ADMIN）**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/system/status` | 磁盘用量 + 系统证书状态 |
+| POST | `/api/system/cert/renew` | 异步续期系统证书 |
+| GET | `/api/backups` | 数据库备份列表 |
+| POST | `/api/backups` | 立即备份 |
+| GET | `/api/backups/{name}/download` | 下载备份 |
+| POST | `/api/backups/{name}/restore` | 恢复备份（body `{confirm:"RESTORE"}`） |
+| DELETE | `/api/backups/{name}` | 删除备份 |
+| GET | `/api/frpc-binaries` | frpc 二进制列表（含 SHA-256） |
+| POST | `/api/frpc-binaries` | multipart 上传 `file, os, arch, version?` |
+| DELETE | `/api/frpc-binaries/{filename}` | 删除 frpc 二进制 |
 
 **Agent（公开，Token 鉴权）**
 
@@ -1009,7 +1045,7 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-        client_max_body_size 10m;
+        client_max_body_size 64m;
     }
 }
 
@@ -1033,8 +1069,9 @@ server {
 
 ### 9.4 备份
 
-- 每日 03:00：`sqlite3 /opt/frp-admin/data/frp-admin.db ".backup '/opt/frp-admin/backup/db-$(date +%F).db'"`
-- 保留 7 天
+- 平台默认每日 03:00 开始在线备份 SQLite 到 `BACKUP_DIR`（留空为数据库同级 `backup` 目录），保留 `BACKUP_RETENTION_DAYS` 天
+- 支持「系统运维」页面立即备份、下载、删除与恢复；失败/过期会触发告警
+- 手工兜底：`sqlite3 /opt/frp-admin/data/frp-admin.db ".backup '/opt/frp-admin/backup/db-$(date +%F).db'"`
 - frps 配置由 `frps_config_history` + 文件备份双重保留
 
 ### 9.5 构建与发布
@@ -1056,6 +1093,8 @@ server {
 4. **SQLite 单写**：适合当前规模；用户量明显增长再迁 PostgreSQL。
 5. **自定义域名**仅支持 HTTP 隧道；证书通过 HTTP-01（A 记录指向本服务器、80 端口公网可达）签发；泛域名证书仍依赖 DNS 服务商 API。
 6. **流量统计精度**依赖 frps 的当日累计值，5 分钟采样，跨天重置有少量误差。
+7. **SQLite 恢复为在线覆盖**：恢复后以备份中的用户、密码和配置为准，当前页面需刷新；恢复前建议先下载当前备份。
+8. **系统证书续期**依赖 acme.sh 已保存的 DNS-01 配置或自定义 `SYSTEM_RENEW_CMD`，续期成功后的 `--install-cert` 会复制证书并 reload Nginx。
 
 ---
 

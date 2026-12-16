@@ -1,6 +1,6 @@
 <template>
   <div class="page-stack">
-    <PageHeader title="告警" subtitle="节点、隧道与流量异常">
+    <PageHeader title="告警" subtitle="节点、隧道、证书、备份与系统异常">
       <div class="toolbar">
         <span class="status-chip status-chip--warning">未处理 {{ openCount }}</span>
         <el-button :icon="Refresh" @click="load()">刷新</el-button>
@@ -13,11 +13,18 @@
           <el-option label="未处理" value="OPEN" />
           <el-option label="已关闭" value="CLOSED" />
         </el-select>
-        <el-select v-model="type" placeholder="全部类型" clearable style="width: 160px" @change="load(1)">
+        <el-select v-model="type" placeholder="全部类型" clearable style="width: 180px" @change="load(1)">
           <el-option label="节点离线" value="NODE_OFFLINE" />
           <el-option label="隧道离线" value="TUNNEL_OFFLINE" />
           <el-option label="流量超限" value="TRAFFIC_THRESHOLD" />
           <el-option label="流量配额" value="QUOTA_EXCEEDED" />
+          <el-option label="Agent 离线" value="AGENT_OFFLINE" />
+          <el-option label="证书提醒" value="CERT_EXPIRY" />
+          <el-option label="证书签发失败" value="CERT_ISSUE_FAILED" />
+          <el-option label="证书续期失败" value="CERT_RENEW_FAILED" />
+          <el-option label="磁盘空间" value="DISK_USAGE" />
+          <el-option label="备份失败" value="BACKUP_FAILED" />
+          <el-option label="备份过期" value="BACKUP_STALE" />
         </el-select>
         <el-button @click="load(1)">筛选</el-button>
         <div class="spacer"></div>

@@ -81,6 +81,12 @@ const router = createRouter({
           meta: { title: '审计日志', admin: true }
         },
         {
+          path: 'admin/ops',
+          name: 'ops',
+          component: () => import('@/views/admin/ops/OpsView.vue'),
+          meta: { title: '系统运维', admin: true }
+        },
+        {
           path: 'admin/settings',
           name: 'settings',
           component: () => import('@/views/admin/settings/SettingsView.vue'),

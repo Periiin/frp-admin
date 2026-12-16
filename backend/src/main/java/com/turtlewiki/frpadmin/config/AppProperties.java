@@ -23,6 +23,8 @@ public class AppProperties {
 
     private Frp frp = new Frp();
     private Domain domain = new Domain();
+    private Backup backup = new Backup();
+    private Monitor monitor = new Monitor();
 
     @Data
     public static class Frp {
@@ -48,5 +50,25 @@ public class AppProperties {
         private String dnsResolverUrl = "https://dns.alidns.com/resolve";
         /** 证书辅助脚本最长执行时间（毫秒）。 */
         private long certHelperTimeoutMs = 180_000;
+    }
+
+    @Data
+    public static class Backup {
+        /** 是否启用每日自动备份。 */
+        private boolean enabled = true;
+        /** 备份目录；留空时使用数据库文件同级的 backup 子目录。 */
+        private String dir = "";
+        /** 备份文件保留天数，0 表示不自动清理。 */
+        private int retentionDays = 14;
+    }
+
+    @Data
+    public static class Monitor {
+        /** 启用 Agent 的客户端超过多少秒未上报视为离线。 */
+        private int agentOfflineSeconds = 180;
+        /** 磁盘使用率达到该百分比触发告警。 */
+        private int diskWarnPercent = 85;
+        /** 磁盘使用率低于该百分比时自动关闭告警。 */
+        private int diskResolvePercent = 80;
     }
 }

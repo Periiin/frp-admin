@@ -33,7 +33,19 @@ const actionLabels: Record<string, string> = {
   QUOTA_RECOVER: '流量配额恢复',
   AGENT_ENABLE: '启用 Agent',
   AGENT_ROTATE: '重新生成 Agent Token',
-  AGENT_DISABLE: '停用 Agent'
+  AGENT_DISABLE: '停用 Agent',
+  DOMAIN_ADD: '添加自定义域名',
+  DOMAIN_VERIFY: '验证自定义域名',
+  DOMAIN_CERT_ISSUE: '申请域名证书',
+  DOMAIN_DELETE: '删除自定义域名',
+  SYSTEM_CERT_RENEW: '续期系统证书',
+  BACKUP_CREATE: '创建数据库备份',
+  BACKUP_CREATE_FAILED: '数据库备份失败',
+  BACKUP_DOWNLOAD: '下载数据库备份',
+  BACKUP_RESTORE: '恢复数据库备份',
+  BACKUP_DELETE: '删除数据库备份',
+  FRPC_BINARY_UPLOAD: '上传 frpc 二进制',
+  FRPC_BINARY_DELETE: '删除 frpc 二进制'
 }
 
 const alertTypeLabels: Record<string, string> = {
@@ -41,6 +53,13 @@ const alertTypeLabels: Record<string, string> = {
   TUNNEL_OFFLINE: '隧道离线',
   TRAFFIC_THRESHOLD: '流量超限',
   QUOTA_EXCEEDED: '流量配额',
+  AGENT_OFFLINE: 'Agent 离线',
+  CERT_EXPIRY: '证书提醒',
+  CERT_ISSUE_FAILED: '证书签发失败',
+  CERT_RENEW_FAILED: '证书续期失败',
+  DISK_USAGE: '磁盘空间',
+  BACKUP_FAILED: '备份失败',
+  BACKUP_STALE: '备份过期',
   TEST: '测试通知'
 }
 
@@ -63,6 +82,9 @@ const targetLabels: Record<string, string> = {
   PORT_POOL: '端口池',
   TUNNEL: '隧道',
   CLIENT: '客户端',
+  SYSTEM: '系统',
+  CUSTOM_DOMAIN: '自定义域名',
+  FRPC_BINARY: 'frpc 二进制',
   SETTINGS: '设置',
   ALERT: '告警'
 }

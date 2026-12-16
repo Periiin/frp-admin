@@ -225,6 +225,54 @@ export interface CustomDomain {
   updatedAt?: number
 }
 
+export interface SystemCertStatus {
+  enabled: boolean
+  exists: boolean
+  status: string
+  expiresAt?: number
+  daysLeft?: number
+  subject?: string
+  issuer?: string
+  domains: string[]
+  file?: string
+  renewing: boolean
+  renewMessage?: string
+  renewAt?: number
+  checkedAt: number
+  message?: string
+}
+
+export interface DiskStatus {
+  path: string
+  totalBytes: number
+  usableBytes: number
+  usedBytes: number
+  usedPercent: number
+  checkedAt: number
+}
+
+export interface SystemStatus {
+  disk: DiskStatus
+  cert: SystemCertStatus
+}
+
+export interface BackupFile {
+  name: string
+  size: number
+  createdAt: number
+}
+
+export interface FrpcBinaryInfo {
+  filename: string
+  os: string
+  arch: string
+  version: string
+  size: number
+  updatedAt: number
+  sha256: string
+  current: boolean
+}
+
 export interface AlertEvent {
   id: number
   type: string
