@@ -95,23 +95,25 @@
           </div>
 
           <el-table :data="pools">
-            <el-table-column label="端口区间" min-width="160">
+            <el-table-column label="端口区间" width="220">
               <template #default="{ row }">
-                <span class="mono">{{ row.startPort }} - {{ row.endPort }}</span>
+                <span class="mono nowrap">{{ row.startPort }} - {{ row.endPort }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="状态" width="110">
+            <el-table-column label="状态" width="130">
               <template #default="{ row }">
                 <StatusChip :status="row.enabled ? 'ACTIVE' : 'DISABLED'" />
               </template>
             </el-table-column>
-            <el-table-column label="备注" min-width="160">
+            <el-table-column label="备注" min-width="240">
               <template #default="{ row }">{{ row.remark || '—' }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="150" fixed="right">
+            <el-table-column label="操作" width="130" fixed="right">
               <template #default="{ row }">
-                <el-button text size="small" @click="openEditPool(row)">编辑</el-button>
-                <el-button text size="small" type="danger" @click="removePool(row)">删除</el-button>
+                <div class="table-actions">
+                  <el-button text size="small" @click="openEditPool(row)">编辑</el-button>
+                  <el-button text size="small" type="danger" @click="removePool(row)">删除</el-button>
+                </div>
               </template>
             </el-table-column>
           </el-table>
@@ -156,15 +158,19 @@
             <span class="m3-label text-dim">最近 20 次</span>
           </div>
           <el-table :data="history">
-            <el-table-column label="时间" width="180">
-              <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+            <el-table-column label="时间" width="190">
+              <template #default="{ row }">
+                <span class="nowrap">{{ formatTime(row.createdAt) }}</span>
+              </template>
             </el-table-column>
-            <el-table-column label="变更说明" min-width="220">
+            <el-table-column label="变更说明" min-width="240">
               <template #default="{ row }">{{ row.reason || '—' }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="100">
+            <el-table-column label="操作" width="110">
               <template #default="{ row }">
-                <el-button text size="small" @click="viewHistory(row)">查看</el-button>
+                <div class="table-actions">
+                  <el-button text size="small" @click="viewHistory(row)">查看</el-button>
+                </div>
               </template>
             </el-table-column>
           </el-table>

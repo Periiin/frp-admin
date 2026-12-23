@@ -66,44 +66,54 @@
       </div>
 
       <el-table v-else v-loading="loading" :data="events">
-        <el-table-column label="时间" width="150">
-          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        <el-table-column label="时间" width="170">
+          <template #default="{ row }">
+            <span class="nowrap">{{ formatTime(row.createdAt) }}</span>
+          </template>
         </el-table-column>
-        <el-table-column label="级别" width="80">
+        <el-table-column label="级别" width="90">
           <template #default="{ row }">
             <el-tag :type="levelTag(row.level)" effect="light" round>
               {{ alertLevelLabel(row.level) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="类型" width="100">
-          <template #default="{ row }">{{ alertTypeLabel(row.type) }}</template>
-        </el-table-column>
-        <el-table-column label="对象" width="100">
+        <el-table-column label="类型" width="130">
           <template #default="{ row }">
-            {{ targetLabel(row.targetType) }}<template v-if="row.targetId"> #{{ row.targetId }}</template>
+            <span class="nowrap">{{ alertTypeLabel(row.type) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="告警" min-width="220">
+        <el-table-column label="对象" width="140">
+          <template #default="{ row }">
+            <span class="nowrap">
+              {{ targetLabel(row.targetType) }}<template v-if="row.targetId"> #{{ row.targetId }}</template>
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="告警" min-width="240">
           <template #default="{ row }">
             <div class="alert-title">{{ row.title }}</div>
             <div class="m3-label text-muted alert-message">{{ row.message || '—' }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="100">
           <template #default="{ row }">
             <StatusChip :status="row.status" />
           </template>
         </el-table-column>
-        <el-table-column label="通知" width="80">
-          <template #default="{ row }">{{ notifyStatusLabel(row.notifyStatus) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="80">
+        <el-table-column label="通知" width="100">
           <template #default="{ row }">
-            <el-button v-if="row.status === 'OPEN'" text size="small" @click="resolve(row)">
-              处理
-            </el-button>
-            <span v-else class="m3-label text-dim">—</span>
+            <span class="nowrap">{{ notifyStatusLabel(row.notifyStatus) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="90">
+          <template #default="{ row }">
+            <div class="table-actions">
+              <el-button v-if="row.status === 'OPEN'" text size="small" @click="resolve(row)">
+                处理
+              </el-button>
+              <span v-else class="m3-label text-dim">—</span>
+            </div>
           </template>
         </el-table-column>
       </el-table>

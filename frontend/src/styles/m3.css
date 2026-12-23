@@ -522,6 +522,35 @@ a {
   display: none;
 }
 
+.el-table .cell {
+  line-height: 1.5;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.table-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.table-actions .el-button {
+  margin-left: 0 !important;
+}
+
+.table-actions .el-button.is-text {
+  padding: 0 7px;
+}
+
+.table-actions .el-dropdown {
+  display: inline-flex;
+  align-items: center;
+}
+
 .el-pagination {
   --el-pagination-button-bg-color: transparent;
   gap: 4px;

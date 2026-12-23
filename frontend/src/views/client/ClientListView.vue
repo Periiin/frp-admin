@@ -53,7 +53,7 @@
       </div>
 
       <el-table v-else v-loading="loading" :data="clients">
-        <el-table-column label="客户端" min-width="200">
+        <el-table-column label="客户端" min-width="220">
           <template #default="{ row }">
             <div class="client-name">{{ row.name }}</div>
             <div class="m3-label text-dim">
@@ -62,28 +62,34 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="106">
           <template #default="{ row }">
             <StatusChip :status="row.status" />
           </template>
         </el-table-column>
-        <el-table-column label="隧道" width="120">
+        <el-table-column label="隧道" width="150">
           <template #default="{ row }">
-            <div>{{ row.tunnelCount }} 条</div>
-            <div class="m3-label text-dim">在线 {{ row.onlineTunnelCount }}</div>
+            <div class="nowrap">{{ row.tunnelCount }} 条</div>
+            <div class="m3-label text-dim nowrap">在线 {{ row.onlineTunnelCount }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="最近活跃" width="150">
-          <template #default="{ row }">{{ relativeTime(row.lastSeenAt) }}</template>
-        </el-table-column>
-        <el-table-column label="创建时间" width="170">
-          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="190" fixed="right">
+        <el-table-column label="最近活跃" min-width="170">
           <template #default="{ row }">
-            <el-button text size="small" @click="router.push(`/clients/${row.id}`)">详情</el-button>
-            <el-button text size="small" @click="openRename(row)">重命名</el-button>
-            <el-button text size="small" type="danger" @click="remove(row)">删除</el-button>
+            <span class="nowrap">{{ relativeTime(row.lastSeenAt) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="190">
+          <template #default="{ row }">
+            <span class="nowrap">{{ formatTime(row.createdAt) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="195" fixed="right">
+          <template #default="{ row }">
+            <div class="table-actions">
+              <el-button text size="small" @click="router.push(`/clients/${row.id}`)">详情</el-button>
+              <el-button text size="small" @click="openRename(row)">重命名</el-button>
+              <el-button text size="small" type="danger" @click="remove(row)">删除</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>

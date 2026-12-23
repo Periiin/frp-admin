@@ -29,28 +29,32 @@
       </div>
 
       <el-table v-loading="loading" :data="logs">
-        <el-table-column label="时间" width="180">
-          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column label="用户" width="140">
-          <template #default="{ row }">{{ row.username || '系统' }}</template>
-        </el-table-column>
-        <el-table-column label="动作" width="170">
+        <el-table-column label="时间" width="160">
           <template #default="{ row }">
-            <span class="action-text">{{ actionLabel(row.action) }}</span>
+            <span class="nowrap">{{ formatTime(row.createdAt) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="对象" width="150">
+        <el-table-column label="用户" width="130">
+          <template #default="{ row }">
+            <span class="nowrap">{{ row.username || '系统' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="动作" width="190">
+          <template #default="{ row }">
+            <span class="action-text nowrap">{{ actionLabel(row.action) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="对象" width="140">
           <template #default="{ row }">
             {{ targetLabel(row.targetType) }}<template v-if="row.targetId"> #{{ row.targetId }}</template>
           </template>
         </el-table-column>
         <el-table-column label="IP" width="150">
           <template #default="{ row }">
-            <span class="mono m3-label">{{ row.ip || '—' }}</span>
+            <span class="mono m3-label nowrap">{{ row.ip || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="详情" min-width="220">
+        <el-table-column label="详情" min-width="200">
           <template #default="{ row }">
             <el-tooltip v-if="row.detail" :content="row.detail" placement="top">
               <span class="detail-text m3-label text-muted">{{ row.detail }}</span>

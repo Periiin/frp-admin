@@ -7,50 +7,56 @@
 
     <section class="m3-card">
       <el-table v-loading="loading" :data="nodes">
-        <el-table-column label="节点" min-width="170">
+        <el-table-column label="节点" width="195">
           <template #default="{ row }">
-            <div class="node-name">{{ row.name }}</div>
-            <div class="m3-label text-dim">{{ row.serverAddr }}:{{ row.bindPort }}</div>
+            <div class="node-name" :title="row.name">{{ row.name }}</div>
+            <div class="m3-label text-dim node-addr" :title="`${row.serverAddr}:${row.bindPort}`">
+              {{ row.serverAddr }}:{{ row.bindPort }}
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="80">
+        <el-table-column label="状态" width="106">
           <template #default="{ row }">
             <StatusChip :status="row.status" />
           </template>
         </el-table-column>
-        <el-table-column label="版本" width="80">
+        <el-table-column label="版本" width="88">
           <template #default="{ row }">
-            <span class="mono m3-label">{{ row.version || '—' }}</span>
+            <span class="mono m3-label nowrap">{{ row.version || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="运行入口" width="130">
+        <el-table-column label="运行入口" min-width="155">
           <template #default="{ row }">
-            <div class="m3-label text-muted">vhost :{{ row.vhostHttpPort }}</div>
-            <div class="m3-label text-dim">*.{{ row.subdomainHost }}</div>
+            <div class="m3-label text-muted nowrap">vhost :{{ row.vhostHttpPort }}</div>
+            <div class="m3-label text-dim entry-host" :title="`*.${row.subdomainHost}`">*.{{ row.subdomainHost }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="配置下发" width="96">
+        <el-table-column label="配置下发" width="88">
           <template #default="{ row }">
             <el-tag :type="row.applyEnabled ? 'success' : 'info'" effect="light" round>
               {{ row.applyEnabled ? '自动' : '手动' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="Token" width="110">
+        <el-table-column label="Token" width="115">
           <template #default="{ row }">
-            <span class="mono m3-label">{{ row.tokenMasked }}</span>
+            <span class="mono m3-label nowrap">{{ row.tokenMasked }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="最近检查" width="130">
-          <template #default="{ row }">{{ formatTime(row.lastCheckedAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="200">
+        <el-table-column label="最近检查" width="158">
           <template #default="{ row }">
-            <el-button text size="small" @click="goDetail(row.id)">详情</el-button>
-            <el-button text size="small" :loading="testingId === row.id" @click="test(row)">
-              测试
-            </el-button>
-            <el-button text size="small" type="danger" @click="remove(row)">删除</el-button>
+            <span class="nowrap">{{ formatTime(row.lastCheckedAt) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="166">
+          <template #default="{ row }">
+            <div class="table-actions">
+              <el-button text size="small" @click="goDetail(row.id)">详情</el-button>
+              <el-button text size="small" :loading="testingId === row.id" @click="test(row)">
+                测试
+              </el-button>
+              <el-button text size="small" type="danger" @click="remove(row)">删除</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -273,6 +279,16 @@ onMounted(load)
 <style scoped>
 .node-name {
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node-addr,
+.entry-host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .form-grid {

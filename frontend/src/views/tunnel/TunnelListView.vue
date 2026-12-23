@@ -64,26 +64,26 @@
       </div>
 
       <el-table v-else v-loading="loading" :data="tunnels">
-        <el-table-column label="隧道" min-width="180">
+        <el-table-column label="隧道" min-width="220">
           <template #default="{ row }">
             <div class="tunnel-name">{{ row.name }}</div>
             <div class="m3-label text-dim">{{ row.clientName || '—' }} · {{ row.type }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="本地服务" width="160">
+        <el-table-column label="本地服务" width="180">
           <template #default="{ row }">
             <span class="mono nowrap">{{ row.localIp }}:{{ row.localPort }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="公网入口" min-width="200">
+        <el-table-column label="公网入口" min-width="220">
           <template #default="{ row }">
             <div class="mono m3-label access-address">{{ row.accessAddress || '—' }}</div>
-            <div class="m3-label text-dim">
+            <div class="m3-label text-dim nowrap">
               {{ row.type === 'TCP' ? `远程端口 ${row.remotePort}` : `子域名 ${row.subdomain}` }}
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="150">
+        <el-table-column label="状态" width="160">
           <template #default="{ row }">
             <StatusChip :status="row.runtimeStatus" />
             <div
@@ -94,22 +94,24 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="210">
+        <el-table-column label="操作" width="200">
           <template #default="{ row }">
-            <el-button text size="small" @click="router.push(`/tunnels/${row.id}`)">详情</el-button>
-            <el-tooltip
-              v-if="row.autoDisabled === 1"
-              content="流量配额超限，调整配额或下月自动恢复"
-              placement="top"
-            >
-              <span class="tooltip-wrap">
-                <el-button text size="small" disabled>启用</el-button>
-              </span>
-            </el-tooltip>
-            <el-button v-else text size="small" @click="toggle(row)">
-              {{ row.status === 'ENABLED' ? '禁用' : '启用' }}
-            </el-button>
-            <el-button text size="small" type="danger" @click="remove(row)">删除</el-button>
+            <div class="table-actions">
+              <el-button text size="small" @click="router.push(`/tunnels/${row.id}`)">详情</el-button>
+              <el-tooltip
+                v-if="row.autoDisabled === 1"
+                content="流量配额超限，调整配额或下月自动恢复"
+                placement="top"
+              >
+                <span class="tooltip-wrap">
+                  <el-button text size="small" disabled>启用</el-button>
+                </span>
+              </el-tooltip>
+              <el-button v-else text size="small" @click="toggle(row)">
+                {{ row.status === 'ENABLED' ? '禁用' : '启用' }}
+              </el-button>
+              <el-button text size="small" type="danger" @click="remove(row)">删除</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>

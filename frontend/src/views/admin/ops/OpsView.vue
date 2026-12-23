@@ -126,7 +126,7 @@
       </div>
 
       <el-table v-loading="backupLoading" :data="backups">
-        <el-table-column label="文件名" :min-width="isMobile ? 150 : 230">
+        <el-table-column label="文件名" :min-width="isMobile ? 140 : 230">
           <template #default="{ row }">
             <span class="mono backup-name">{{ row.name }}</span>
           </template>
@@ -135,13 +135,17 @@
           <template #default="{ row }">{{ formatBytes(row.size) }}</template>
         </el-table-column>
         <el-table-column v-if="!isMobile" label="创建时间" width="170">
-          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" :width="isMobile ? 150 : 200">
           <template #default="{ row }">
-            <el-button text size="small" :icon="Download" @click="downloadBackup(row)">下载</el-button>
-            <el-button text size="small" type="warning" @click="restoreBackup(row)">恢复</el-button>
-            <el-button text size="small" type="danger" @click="removeBackup(row)">删除</el-button>
+            <span class="nowrap">{{ formatTime(row.createdAt) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" :width="isMobile ? 170 : 200">
+          <template #default="{ row }">
+            <div class="table-actions">
+              <el-button text size="small" :icon="Download" @click="downloadBackup(row)">下载</el-button>
+              <el-button text size="small" type="warning" @click="restoreBackup(row)">恢复</el-button>
+              <el-button text size="small" type="danger" @click="removeBackup(row)">删除</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -222,11 +226,15 @@
           </template>
         </el-table-column>
         <el-table-column v-if="!isMobile" label="更新时间" width="170">
-          <template #default="{ row }">{{ formatTime(row.updatedAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" :width="isMobile ? 64 : 80">
           <template #default="{ row }">
-            <el-button text size="small" type="danger" @click="removeBinary(row)">删除</el-button>
+            <span class="nowrap">{{ formatTime(row.updatedAt) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" :width="isMobile ? 64 : 90">
+          <template #default="{ row }">
+            <div class="table-actions">
+              <el-button text size="small" type="danger" @click="removeBinary(row)">删除</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>

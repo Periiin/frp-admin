@@ -24,7 +24,7 @@
       </div>
 
       <el-table v-loading="loading" :data="users">
-        <el-table-column label="用户" min-width="160">
+        <el-table-column label="用户" min-width="230">
           <template #default="{ row }">
             <div class="user-cell">
               <span class="mini-avatar">{{ (row.displayName || row.username).slice(0, 1).toUpperCase() }}</span>
@@ -35,19 +35,19 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="角色" width="90">
+        <el-table-column label="角色" width="100">
           <template #default="{ row }">
             <el-tag :type="row.role === 'ADMIN' ? 'warning' : 'info'" effect="light" round>
               {{ row.role === 'ADMIN' ? '管理员' : '普通用户' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="110">
           <template #default="{ row }">
             <StatusChip :status="row.status" />
           </template>
         </el-table-column>
-        <el-table-column label="配额" width="160">
+        <el-table-column label="配额" min-width="220">
           <template #default="{ row }">
             <div class="m3-label text-muted">隧道 {{ row.maxTunnels }} · 端口 {{ row.maxPorts }}</div>
             <div class="m3-label text-dim">
@@ -58,26 +58,30 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="最近登录" width="150">
-          <template #default="{ row }">{{ formatTime(row.lastLoginAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="220">
+        <el-table-column label="最近登录" width="170">
           <template #default="{ row }">
-            <el-button text size="small" @click="openEdit(row)">编辑</el-button>
-            <el-button text size="small" @click="toggleStatus(row)">
-              {{ row.status === 'ACTIVE' ? '禁用' : '启用' }}
-            </el-button>
-            <el-dropdown trigger="click" @command="(command: string) => handleCommand(command, row)">
-              <el-button text size="small">
-                更多<el-icon class="more-icon"><ArrowDown /></el-icon>
+            <span class="nowrap">{{ formatTime(row.lastLoginAt) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="190">
+          <template #default="{ row }">
+            <div class="table-actions">
+              <el-button text size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button text size="small" @click="toggleStatus(row)">
+                {{ row.status === 'ACTIVE' ? '禁用' : '启用' }}
               </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="reset">重置密码</el-dropdown-item>
-                  <el-dropdown-item command="delete" divided>删除</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+              <el-dropdown trigger="click" @command="(command: string) => handleCommand(command, row)">
+                <el-button text size="small">
+                  更多<el-icon class="more-icon"><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="reset">重置密码</el-dropdown-item>
+                    <el-dropdown-item command="delete" divided>删除</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
           </template>
         </el-table-column>
       </el-table>
