@@ -14,6 +14,7 @@ const actionLabels: Record<string, string> = {
   NODE_APPLY: '应用 frps 配置',
   NODE_APPLY_FAILED: '应用 frps 配置失败',
   NODE_ROTATE_TOKEN: '轮换节点 Token',
+  NODE_DEPLOY_SCRIPT: '获取节点部署脚本',
   PORT_POOL_CREATE: '创建端口池',
   PORT_POOL_UPDATE: '修改端口池',
   PORT_POOL_DELETE: '删除端口池',

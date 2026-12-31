@@ -114,6 +114,44 @@
       </section>
     </div>
 
+    <section v-loading="portsLoading" class="m3-card">
+      <div class="card-head">
+        <div>
+          <div class="m3-title">本机端口占用</div>
+          <div class="m3-label text-muted">
+            平台所在服务器当前监听的 TCP 端口；创建或编辑本机节点、端口池时会自动校验冲突
+          </div>
+        </div>
+        <el-button :icon="Refresh" :loading="portsLoading" @click="loadPorts">刷新</el-button>
+      </div>
+
+      <el-table :data="ports">
+        <el-table-column label="端口" width="100">
+          <template #default="{ row }">
+            <span class="mono">{{ row.port }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="监听地址" min-width="180">
+          <template #default="{ row }">
+            <span class="mono">{{ row.address || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="进程" width="160">
+          <template #default="{ row }">{{ row.process || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="PID" width="100">
+          <template #default="{ row }">{{ row.pid ?? '—' }}</template>
+        </el-table-column>
+      </el-table>
+
+      <EmptyState
+        v-if="!portsLoading && ports.length === 0"
+        :icon="Monitor"
+        title="未读取到监听端口"
+        description="无法读取 ss 或 /proc/net/tcp 输出。"
+      />
+    </section>
+
     <section class="m3-card">
       <div class="card-head">
         <div>
@@ -252,11 +290,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Box, Download, FolderOpened, Refresh, Upload } from '@element-plus/icons-vue'
+import { Box, Download, FolderOpened, Monitor, Refresh, Upload } from '@element-plus/icons-vue'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { backupApi, binaryApi, systemApi } from '@/api/ops'
-import type { BackupFile, FrpcBinaryInfo, SystemStatus } from '@/types'
+import type { BackupFile, FrpcBinaryInfo, HostPortInfo, SystemStatus } from '@/types'
 import { copyText, formatBytes, formatTime } from '@/utils/format'
 import { useDevice } from '@/utils/device'
 
@@ -269,6 +307,9 @@ let certPollTimer: number | undefined
 const backups = ref<BackupFile[]>([])
 const backupLoading = ref(false)
 const backupCreating = ref(false)
+
+const ports = ref<HostPortInfo[]>([])
+const portsLoading = ref(false)
 
 const binaries = ref<FrpcBinaryInfo[]>([])
 const binaryLoading = ref(false)
@@ -405,6 +446,15 @@ async function loadBackups(silent = false) {
   }
 }
 
+async function loadPorts() {
+  portsLoading.value = true
+  try {
+    ports.value = await systemApi.ports()
+  } finally {
+    portsLoading.value = false
+  }
+}
+
 async function createBackup() {
   backupCreating.value = true
   try {
@@ -524,7 +574,7 @@ async function copySha(value: string) {
 async function loadAll() {
   loading.value = true
   try {
-    await Promise.all([loadSystem(true), loadBackups(true), loadBinaries()])
+    await Promise.all([loadSystem(true), loadBackups(true), loadBinaries(), loadPorts()])
     if (status.value?.cert?.renewing) {
       scheduleCertPoll()
     }

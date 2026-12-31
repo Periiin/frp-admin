@@ -61,6 +61,11 @@ public class NodeController {
         return ApiResult.ok(Map.of("content", nodeService.preview(id)));
     }
 
+    @GetMapping("/{id}/deploy-script")
+    public ApiResult<NodeDtos.DeployScriptResponse> deployScript(@PathVariable Long id) {
+        return ApiResult.ok(nodeService.deployScript(id));
+    }
+
     @PostMapping("/{id}/apply")
     public ApiResult<NodeDtos.ApplyResponse> apply(@PathVariable Long id,
                                                    @Valid @RequestBody NodeDtos.ApplyRequest request) {

@@ -1,9 +1,16 @@
 import { del, download, get, post, upload } from '@/utils/request'
-import type { BackupFile, FrpcBinaryInfo, SystemCertStatus, SystemStatus } from '@/types'
+import type {
+  BackupFile,
+  FrpcBinaryInfo,
+  HostPortInfo,
+  SystemCertStatus,
+  SystemStatus
+} from '@/types'
 
 export const systemApi = {
   status: () => get<SystemStatus>('/system/status'),
-  renewCert: () => post<SystemCertStatus>('/system/cert/renew')
+  renewCert: () => post<SystemCertStatus>('/system/cert/renew'),
+  ports: () => get<HostPortInfo[]>('/system/ports')
 }
 
 export const backupApi = {

@@ -104,7 +104,7 @@
         <el-alert
           type="info"
           :closable="false"
-          title="创建后会自动生成 frps token 和 dashboard 密码，只显示一次。"
+          title="创建时会自动校验本机端口及同机节点端口冲突；创建后自动生成 frps token 和 dashboard 密码，只显示一次。"
         />
       </el-form>
       <template #footer>
@@ -137,6 +137,9 @@
         :closable="false"
         title="轮换 token 会使现有客户端配置失效，需要重新下发配置。"
       />
+      <p class="m3-label text-dim deploy-tip">
+        手动下发节点请到节点详情 →「配置预览与下发」→「部署脚本」获取部署命令。
+      </p>
       <template #footer>
         <el-button type="primary" @click="credentialVisible = false">我已保存</el-button>
       </template>
@@ -324,6 +327,11 @@ onMounted(load)
 
 .cred-alert {
   margin-top: 20px;
+}
+
+.deploy-tip {
+  margin: 12px 0 0;
+  line-height: 1.5;
 }
 
 @media (max-width: 560px) {

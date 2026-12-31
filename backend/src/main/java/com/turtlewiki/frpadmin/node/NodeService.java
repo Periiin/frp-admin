@@ -29,6 +29,7 @@ public class NodeService {
     private final FrpsAdminClient adminClient;
     private final CryptoService cryptoService;
     private final AuditService auditService;
+    private final NodePortConflictService portConflictService;
 
     public List<NodeDtos.Response> list() {
         return nodeMapper.selectList(new LambdaQueryWrapper<FrpsNode>()
@@ -57,6 +58,8 @@ public class NodeService {
         if (applyEnabled) {
             ensureSingleApplyNode(null);
         }
+        portConflictService.validateNodePorts(null, request.adminAddr().trim(),
+                request.bindPort(), request.adminPort(), request.vhostHttpPort());
 
         FrpsNode node = new FrpsNode();
         node.setName(request.name().trim());
@@ -85,6 +88,8 @@ public class NodeService {
         if (applyEnabled) {
             ensureSingleApplyNode(id);
         }
+        portConflictService.validateNodePorts(id, request.adminAddr().trim(),
+                request.bindPort(), request.adminPort(), request.vhostHttpPort());
         nodeMapper.update(null, new LambdaUpdateWrapper<FrpsNode>()
                 .eq(FrpsNode::getId, id)
                 .set(FrpsNode::getName, request.name().trim())
@@ -144,6 +149,81 @@ public class NodeService {
 
     public String preview(Long id) {
         return configService.render(require(id));
+    }
+
+    public NodeDtos.DeployScriptResponse deployScript(Long id) {
+        FrpsNode node = require(id);
+        if (node.getApplyEnabled() != null && node.getApplyEnabled() == 1) {
+            throw new BizException(400, "自动下发节点无需手动部署脚本");
+        }
+        String logPath = "/var/log/frp/frps-node-" + node.getId() + ".log";
+        String config = configService.render(node)
+                .replace("log.to = \"/var/log/frp/frps.log\"",
+                        "log.to = \"" + logPath + "\"");
+        String serviceName = "frps-node-" + node.getId();
+        String configPath = "/etc/frp/" + serviceName + ".toml";
+        String template = """
+                #!/usr/bin/env bash
+                set -euo pipefail
+
+                if [ "$(id -u)" -ne 0 ]; then
+                  echo "请使用 root 或 sudo 执行本脚本" >&2
+                  exit 1
+                fi
+
+                CONF="{{CONF_PATH}}"
+                SERVICE="{{SERVICE}}"
+                LOG="{{LOG_PATH}}"
+
+                command -v systemctl >/dev/null 2>&1 || { echo "需要 systemd" >&2; exit 1; }
+                [ -x /usr/local/bin/frps ] || { echo "未找到 /usr/local/bin/frps" >&2; exit 1; }
+
+                id -u frp >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin frp
+                install -d -m 750 /etc/frp
+                chown root:frp /etc/frp
+                chmod 2750 /etc/frp
+                install -d -o frp -g frp -m 755 /var/log/frp
+
+                cat > "$CONF" <<'FRPS_TOML_EOF'
+                {{CONFIG}}FRPS_TOML_EOF
+
+                chown root:frp "$CONF"
+                chmod 640 "$CONF"
+                /usr/local/bin/frps verify -c "$CONF"
+
+                cat > "/etc/systemd/system/${SERVICE}.service" <<UNIT
+                [Unit]
+                Description=frp server node {{NODE_ID}}
+                After=network.target
+
+                [Service]
+                Type=simple
+                User=frp
+                Group=frp
+                ExecStart=/usr/local/bin/frps -c $CONF
+                Restart=always
+                RestartSec=5
+                LimitNOFILE=65535
+                NoNewPrivileges=true
+                PrivateTmp=true
+
+                [Install]
+                WantedBy=multi-user.target
+                UNIT
+
+                systemctl daemon-reload
+                systemctl enable --now "$SERVICE"
+                systemctl status "$SERVICE" --no-pager
+                """;
+        String content = template
+                .replace("{{CONFIG}}", config)
+                .replace("{{NODE_ID}}", String.valueOf(node.getId()))
+                .replace("{{SERVICE}}", serviceName)
+                .replace("{{CONF_PATH}}", configPath)
+                .replace("{{LOG_PATH}}", logPath);
+        auditService.log("NODE_DEPLOY_SCRIPT", "NODE", id,
+                Map.of("service", serviceName));
+        return new NodeDtos.DeployScriptResponse(serviceName, configPath, logPath, content);
     }
 
     public NodeDtos.ApplyResponse apply(Long id, NodeDtos.ApplyRequest request) {

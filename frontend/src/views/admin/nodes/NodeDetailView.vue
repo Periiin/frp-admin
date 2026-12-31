@@ -128,6 +128,14 @@
             <div class="toolbar">
               <el-button :icon="Refresh" :loading="previewLoading" @click="loadPreview">刷新</el-button>
               <el-button
+                v-if="node && !node.applyEnabled"
+                :icon="Document"
+                :loading="deployLoading"
+                @click="loadDeployScript"
+              >
+                部署脚本
+              </el-button>
+              <el-button
                 type="primary"
                 :disabled="!previewContent || !node?.applyEnabled"
                 @click="applyVisible = true"
@@ -235,6 +243,25 @@
     <el-dialog v-model="historyVisible" :title="historyTitle" width="720px">
       <pre class="config-pre">{{ historyContent }}</pre>
     </el-dialog>
+
+    <el-dialog v-model="deployVisible" title="手动部署命令" width="760px">
+      <div class="deploy-meta m3-label text-muted">
+        <div>服务名：<span class="mono">{{ deployService }}</span></div>
+        <div>配置文件：<span class="mono">{{ deployConfigPath }}</span></div>
+        <div>日志：<span class="mono">{{ deployLogPath }}</span></div>
+      </div>
+      <el-alert
+        type="info"
+        :closable="false"
+        title="以 root 执行下面脚本会新增该节点自己的 frps 配置和 systemd 服务，不会改动已有的 frps.service。"
+        class="deploy-alert"
+      />
+      <pre class="config-pre deploy-pre">{{ deployContent }}</pre>
+      <template #footer>
+        <el-button @click="deployVisible = false">关闭</el-button>
+        <el-button type="primary" @click="copy(deployContent)">复制脚本</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -242,7 +269,7 @@
 import { nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { ArrowLeft, Connection, Plus, Refresh } from '@element-plus/icons-vue'
+import { ArrowLeft, Connection, Document, Plus, Refresh } from '@element-plus/icons-vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import { nodeApi, type NodePayload } from '@/api/node'
@@ -292,6 +319,13 @@ const newToken = ref('')
 const historyVisible = ref(false)
 const historyContent = ref('')
 const historyTitle = ref('配置版本')
+
+const deployVisible = ref(false)
+const deployLoading = ref(false)
+const deployContent = ref('')
+const deployService = ref('')
+const deployConfigPath = ref('')
+const deployLogPath = ref('')
 
 const settingsRules: FormRules = {
   name: [{ required: true, message: '请输入节点名称', trigger: 'blur' }],
@@ -464,6 +498,20 @@ async function loadPreview() {
   }
 }
 
+async function loadDeployScript() {
+  deployLoading.value = true
+  try {
+    const result = await nodeApi.deployScript(nodeId)
+    deployService.value = result.serviceName
+    deployConfigPath.value = result.configPath
+    deployLogPath.value = result.logPath
+    deployContent.value = result.content
+    deployVisible.value = true
+  } finally {
+    deployLoading.value = false
+  }
+}
+
 async function applyConfig() {
   applying.value = true
   try {
@@ -602,6 +650,22 @@ onMounted(() => {
   background: var(--m3-surface-container);
   word-break: break-all;
   font-size: 13px;
+}
+
+.deploy-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+  line-height: 1.5;
+}
+
+.deploy-alert {
+  margin-bottom: 12px;
+}
+
+.deploy-pre {
+  max-height: 58vh;
 }
 
 @media (max-width: 900px) {

@@ -349,6 +349,46 @@ class FrpAdminIntegrationTest {
         mockMvc.perform(jsonPost("/api/backups", auth, null)).andExpect(status().isOk());
     }
 
+    @Test
+    void nodePortConflictAndDeployScriptShouldWork() throws Exception {
+        String auth = "Bearer " + login("admin", "admin12345");
+
+        JsonNode node = postJson("/api/nodes", auth, Map.of(
+                "name", "conflict-node", "serverAddr", "frp-conflict.example.com",
+                "bindPort", 65001, "adminAddr", "127.0.0.1", "adminPort", 65002,
+                "vhostHttpPort", 65003, "subdomainHost", "frp-conflict.example.com",
+                "applyEnabled", false));
+        long nodeId = node.path("node").path("id").asLong();
+        mockMvc.perform(jsonPost("/api/nodes/" + nodeId + "/port-pools", auth, Map.of(
+                        "startPort", 30000, "endPort", 30999, "enabled", true)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(jsonPost("/api/nodes", auth, Map.of(
+                        "name", "conflict-node-2", "serverAddr", "frp-conflict2.example.com",
+                        "bindPort", 65001, "adminAddr", "127.0.0.1", "adminPort", 65002,
+                        "vhostHttpPort", 65003, "subdomainHost", "frp-conflict2.example.com",
+                        "applyEnabled", false)))
+                .andExpect(status().isConflict());
+
+        JsonNode second = postJson("/api/nodes", auth, Map.of(
+                "name", "conflict-node-3", "serverAddr", "frp-conflict3.example.com",
+                "bindPort", 65011, "adminAddr", "127.0.0.1", "adminPort", 65012,
+                "vhostHttpPort", 65013, "subdomainHost", "frp-conflict3.example.com",
+                "applyEnabled", false));
+        mockMvc.perform(jsonPost("/api/nodes/" + second.path("node").path("id").asLong() + "/port-pools", auth,
+                        Map.of("startPort", 30500, "endPort", 30600, "enabled", true)))
+                .andExpect(status().isConflict());
+
+        JsonNode script = readData(mockMvc.perform(get("/api/nodes/" + nodeId + "/deploy-script")
+                        .header("Authorization", auth))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(script.path("serviceName").asText()).isEqualTo("frps-node-" + nodeId);
+        assertThat(script.path("content").asText())
+                .contains("FRPS_TOML_EOF")
+                .contains("systemctl enable --now")
+                .doesNotContain("{{");
+    }
+
     private String login(String username, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

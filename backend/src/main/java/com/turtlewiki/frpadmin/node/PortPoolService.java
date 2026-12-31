@@ -26,6 +26,7 @@ public class PortPoolService {
     private final FrpsNodeMapper nodeMapper;
     private final SettingsService settingsService;
     private final AuditService auditService;
+    private final NodePortConflictService portConflictService;
 
     public List<PortPoolDtos.Response> listByNode(Long nodeId) {
         requireNode(nodeId);
@@ -46,6 +47,7 @@ public class PortPoolService {
     public PortPoolDtos.Response create(Long nodeId, PortPoolDtos.Request request) {
         requireNode(nodeId);
         validateRange(nodeId, request.startPort(), request.endPort(), null);
+        portConflictService.validatePoolRange(nodeId, request.startPort(), request.endPort());
 
         PortPool pool = new PortPool();
         pool.setNodeId(nodeId);
@@ -64,6 +66,7 @@ public class PortPoolService {
     public PortPoolDtos.Response update(Long id, PortPoolDtos.Request request) {
         PortPool pool = require(id);
         validateRange(pool.getNodeId(), request.startPort(), request.endPort(), id);
+        portConflictService.validatePoolRange(pool.getNodeId(), request.startPort(), request.endPort());
 
         long usedInOldRange = tunnelMapper.selectCount(new LambdaQueryWrapper<Tunnel>()
                 .eq(Tunnel::getNodeId, pool.getNodeId())

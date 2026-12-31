@@ -1,5 +1,12 @@
 import { del, get, post, put } from '@/utils/request'
-import type { ApplyResult, ConfigHistory, Node, NodeOption, NodeTestResult } from '@/types'
+import type {
+  ApplyResult,
+  ConfigHistory,
+  DeployScriptResponse,
+  Node,
+  NodeOption,
+  NodeTestResult
+} from '@/types'
 
 export interface NodePayload {
   name: string
@@ -22,6 +29,7 @@ export const nodeApi = {
   remove: (id: number) => del<void>(`/nodes/${id}`),
   test: (id: number) => post<NodeTestResult>(`/nodes/${id}/test`),
   preview: (id: number) => get<{ content: string }>(`/nodes/${id}/config-preview`),
+  deployScript: (id: number) => get<DeployScriptResponse>(`/nodes/${id}/deploy-script`),
   apply: (id: number, reason: string) => post<ApplyResult>(`/nodes/${id}/apply`, { reason }),
   history: (id: number) => get<ConfigHistory[]>(`/nodes/${id}/config-history`),
   rotateToken: (id: number) => post<{ token: string }>(`/nodes/${id}/rotate-token`)

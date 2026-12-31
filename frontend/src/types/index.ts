@@ -256,6 +256,20 @@ export interface SystemStatus {
   cert: SystemCertStatus
 }
 
+export interface HostPortInfo {
+  port: number
+  address: string
+  process?: string
+  pid?: number
+}
+
+export interface DeployScriptResponse {
+  serviceName: string
+  configPath: string
+  logPath: string
+  content: string
+}
+
 export interface BackupFile {
   name: string
   size: number

@@ -110,6 +110,13 @@ public final class NodeDtos {
     public record TokenResponse(String token) {
     }
 
+    public record DeployScriptResponse(
+            String serviceName,
+            String configPath,
+            String logPath,
+            String content) {
+    }
+
     public record Option(
             Long id,
             String name,

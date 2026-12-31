@@ -576,6 +576,24 @@ Token 规则：绑定单个客户端、TTL 10 分钟、最多使用 5 次、仅 
   - 二进制下载响应带 `X-Checksum-Sha256`；Linux/Windows 安装脚本先拉取元数据，下载后校验 SHA-256 再安装
 - **自动化测试**：`backend/src/test` 下 Spring Boot + MockMvc 集成测试，内嵌 mock DoH 与 fake helper，覆盖核心管理链路
 
+### 5.12 端口冲突检测与节点部署辅助
+
+- **本机端口扫描**：`HostPortScanner` 优先执行 `ss -lntnp` 解析端口、监听地址、进程名和 PID；`ss` 不可用时回退读取 `/proc/net/tcp` 与 `/proc/net/tcp6`
+- **节点端口冲突校验**：`NodePortConflictService` 仅对 `adminAddr` 为本机回环地址的节点生效
+  - 检查 `bindPort`、`adminPort`、`vhostHTTPPort` 是否被本机其他进程监听，以及节点自身三个端口是否重复
+  - 检查是否与同机其他节点的对应端口冲突
+  - 检查是否落在同机其他节点的端口池范围内
+  - 创建、编辑节点时返回 `409` 和中文冲突明细
+- **端口池冲突校验**：
+  - 同机节点的端口池区间不能重叠
+  - 端口池不能包含同机其他节点的 `bindPort`、`adminPort`、`vhostHTTPPort`
+- **手动节点部署脚本**：
+  - `GET /api/nodes/{id}/deploy-script` 返回独立部署脚本
+  - 配置路径 `/etc/frp/frps-node-<id>.toml`，日志 `/var/log/frp/frps-node-<id>.log`，服务 `frps-node-<id>.service`
+  - 不改动 `/etc/frp/frps.toml` 与 `frps.service`，可与已有节点同机共存
+  - 脚本包含权限设置、`frps verify`、systemd 服务创建、启动与状态检查
+- **客户端空配置提示**：客户端没有启用中的隧道时，详情页会提示下载的 `frpc.toml` 不会转发任何服务；生成安装命令和下载配置时也会弹出警告
+
 ---
 
 ## 6. API 设计
@@ -1168,4 +1186,3 @@ server {
 
 - 隧道禁用后客户端不会立即断开（手动模式固有限制），UI 需明确提示。
 - 自定义域名、告警、Agent 放 P1；server plugin 放 P2。
-

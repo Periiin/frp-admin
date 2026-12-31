@@ -113,6 +113,15 @@
           description="命令包含短期 token，默认 10 分钟内有效，最多使用 5 次。"
         />
 
+        <el-alert
+          v-if="enabledTunnelCount === 0"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="当前没有启用中的隧道，下载的 frpc.toml 连接成功后不会转发任何服务。请先新建或启用一条隧道。"
+          class="no-tunnel-alert"
+        />
+
         <div class="toolbar config-actions">
           <el-button :icon="View" :disabled="!client" @click="previewConfig">预览 frpc.toml</el-button>
           <el-button :icon="Download" :disabled="!client" @click="downloadConfig">下载配置</el-button>
@@ -201,7 +210,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Connection, Download, Key, Plus, View } from '@element-plus/icons-vue'
@@ -227,6 +236,10 @@ const tokenExpiresAt = ref<number | null>(null)
 
 const configVisible = ref(false)
 const configContent = ref('')
+
+const enabledTunnelCount = computed(
+  () => tunnels.value.filter((tunnel) => tunnel.status === 'ENABLED').length
+)
 
 const agentTokenLoading = ref(false)
 const agentDisabling = ref(false)
@@ -255,7 +268,11 @@ async function generateToken() {
     const result = await clientApi.createInstallToken(client.value.id)
     command.value = result.command
     tokenExpiresAt.value = result.expiresAt
-    ElMessage.success('安装命令已生成')
+    if (enabledTunnelCount.value === 0) {
+      ElMessage.warning('安装命令已生成，但当前没有启用中的隧道')
+    } else {
+      ElMessage.success('安装命令已生成')
+    }
   } finally {
     tokenLoading.value = false
   }
@@ -307,7 +324,11 @@ async function previewConfig() {
 async function downloadConfig() {
   if (!client.value) return
   await clientApi.downloadConfig(client.value.id)
-  ElMessage.success('配置已开始下载')
+  if (enabledTunnelCount.value === 0) {
+    ElMessage.warning('配置已下载，但当前没有启用中的隧道，运行时不会转发服务')
+  } else {
+    ElMessage.success('配置已开始下载')
+  }
 }
 
 async function removeClient() {
@@ -365,6 +386,10 @@ onMounted(() => {
 
 .install-block {
   margin-bottom: 8px;
+}
+
+.no-tunnel-alert {
+  margin: 12px 0;
 }
 
 .agent-command-block {
